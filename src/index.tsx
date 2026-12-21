@@ -79,6 +79,10 @@ function Content() {
     return <PanelSection title="Battle.net Helper">Loading...</PanelSection>;
   }
 
+  // A saved update waiting to be applied, or a newer one waiting to be installed.
+  const updateReady = status.installed_build > status.running_build;
+  const installable = !!update?.update_available && (update.latest ?? 0) > status.installed_build;
+
   return (
     <>
       <PanelSection title="Battle.net">
@@ -136,7 +140,7 @@ function Content() {
 
       <PanelSection title="Updates">
         <PanelSectionRow>Running version: {formatBuild(status.running_build)}</PanelSectionRow>
-        {status.installed_build > status.running_build && (
+        {updateReady && (
           <>
             <PanelSectionRow>
               Update ready: {formatBuild(status.installed_build)}
@@ -160,6 +164,7 @@ function Content() {
           </>
         )}
         {update && <PanelSectionRow>{update.message}</PanelSectionRow>}
+        {!updateReady && !installable && (
         <PanelSectionRow>
           <ButtonItem
             layout="below"
@@ -175,7 +180,8 @@ function Content() {
             Check for update
           </ButtonItem>
         </PanelSectionRow>
-        {update?.update_available && (update.latest ?? 0) > status.installed_build && (
+        )}
+        {installable && (
           <PanelSectionRow>
             <ButtonItem
               layout="below"
