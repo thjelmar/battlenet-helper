@@ -94,7 +94,13 @@ def patch_state(game: Game, data_dir: str, launcher_running: bool = False, now: 
         now = time.time() if now is None else now
         if game.product_code in _active_operations(data_dir, now):
             return DOWNLOADING
-        if launcher_running and _client_state(data_dir, game.product_code) == "UpToDate":
+        if launcher_running and not game_running:
+            state = _client_state(data_dir, game.product_code)
+            if state == "UpToDate":
+                return UP_TO_DATE
+            if state == "Update":  # seen: an update waiting for the player to press Update
+                return UPDATE_NEEDED
+        elif launcher_running and _client_state(data_dir, game.product_code) == "UpToDate":
             return UP_TO_DATE
     except Exception:
         pass

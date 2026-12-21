@@ -109,3 +109,16 @@ def test_a_running_game_with_an_unfinished_update_is_still_downloading(tmp_path)
 
 def test_a_running_game_is_up_to_date_even_with_no_logs_at_all(tmp_path):
     assert patch_state(WOWF, str(tmp_path), False, game_running=True, now=NOW) == "up_to_date"
+
+
+def test_update_needed_when_the_client_says_an_update_is_waiting(tmp_path):
+    waiting = UPTODATE.replace("UpToDate", "Update").replace("Paused", "New")
+    data = make_data(tmp_path, VERSION_ONLY, [waiting])
+    assert patch_state(WOWF, data, True, now=NOW) == "update_needed"
+    assert patch_state(WOWF, data, False, now=NOW) == "unknown"  # the log may be old
+
+
+def test_a_running_game_is_up_to_date_even_if_the_log_says_update(tmp_path):
+    waiting = UPTODATE.replace("UpToDate", "Update")
+    data = make_data(tmp_path, VERSION_ONLY, [waiting])
+    assert patch_state(WOWF, data, True, now=NOW, game_running=True) == "up_to_date"
