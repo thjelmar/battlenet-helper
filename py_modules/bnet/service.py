@@ -4,13 +4,14 @@ from typing import Callable
 
 import os
 
-from . import detect, launcher, procs, sample
+from . import detect, launcher, procs, sample, shortcuts
 from . import patch as patch_mod
 from .games import Game, all_games
 from .settings import load_settings, save_settings
 
 LAUNCHER_START_WAIT_SECONDS = 5
 EARLY_EXIT_WAIT_SECONDS = 3
+LAUNCHER_START_TIMEOUT_SECONDS = 60
 
 
 def make_deps(log_path: str) -> "Deps":
@@ -20,7 +21,8 @@ def make_deps(log_path: str) -> "Deps":
         start=lambda cmd: launcher.start(cmd, log_path=log_path),
         collect=lambda: sample.collect_sample(
             sample.default_roots(home), os.path.join(home, "bnet-sample.zip"),
-            extra_files={"launch.log": log_path}),
+            extra_files={"launch.log": log_path},
+            extra_text={"shortcut.txt": repr(shortcuts.find_battlenet_shortcut())}),
     )
 
 
@@ -67,6 +69,7 @@ class Deps:
     collect: Callable = _default_collect
     detect: Callable = _default_detect
     suggest: Callable = _default_suggest
+    shortcut: Callable = shortcuts.find_battlenet_shortcut
 
 
 class Service:
@@ -148,14 +151,33 @@ class Service:
             return ""
         return (" Last output: " + " | ".join(last)) if last else ""
 
+    def _launcher_command(self, s) -> list:
+        """What starts Battle.net: the typed command, else the Steam shortcut, else the suggestion."""
+        if not s.battlenet_launch_command:
+            try:
+                shortcut = self.deps.shortcut()
+            except Exception:
+                shortcut = None
+            if shortcut:
+                return ["steam", f"steam://rungameid/{shortcut['gameid']}"]
+        return launcher.battlenet_command(self._with_command(s))
+
     def launch_battlenet(self) -> "str | None":
         try:
-            cmd = launcher.battlenet_command(self._with_command(self._settings()))
+            cmd = self._launcher_command(self._settings())
         except launcher.LaunchError as e:
             return str(e)
         if self._launcher_running():
             return None
         return self._start(cmd)
+
+    def _wait_for_launcher(self) -> bool:
+        for _ in range(LAUNCHER_START_TIMEOUT_SECONDS):
+            if self._launcher_running():
+                self.deps.sleep(LAUNCHER_START_WAIT_SECONDS)  # let it finish starting up
+                return True
+            self.deps.sleep(1)
+        return False
 
     def play(self, product_code: str) -> "str | None":
         s = self._with_command(self._settings())
@@ -172,7 +194,9 @@ class Service:
             err = self.launch_battlenet()
             if err:
                 return err
-            self.deps.sleep(LAUNCHER_START_WAIT_SECONDS)
+            if not self._wait_for_launcher():
+                return (f"Battle.net did not start within {LAUNCHER_START_TIMEOUT_SECONDS} seconds."
+                        f"{self._log_tail()}")
         return self._start(cmd)
 
     def close_launcher(self) -> int:

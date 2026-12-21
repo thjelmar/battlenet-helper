@@ -25,6 +25,7 @@ class Fake:
         self.downloading = downloading
         self.detected = []
         self.suggested = ""
+        self.shortcut = None
 
     def deps(self):
         return Deps(
@@ -36,6 +37,7 @@ class Fake:
             sleep=lambda s: None,
             detect=lambda: list(self.detected),
             suggest=lambda: self.suggested,
+            shortcut=lambda: self.shortcut,
         )
 
     def _start(self, cmd):
@@ -66,6 +68,52 @@ def test_launch_reports_early_failure_with_log_tail(tmp_path):
     assert "wine: bad prefix" in err
 
 
+SHORTCUT = {"appid": 2569001334, "gameid": "11033776712943927296", "name": "Battle.net",
+            "exe": "x", "launch_options": ""}
+
+
+def test_launch_battlenet_uses_the_steam_shortcut_when_found(tmp_path):
+    svc, fake = make(tmp_path, battlenet_launch_command="")
+    fake.shortcut = SHORTCUT
+    assert svc.launch_battlenet() is None
+    assert fake.started == [["steam", "steam://rungameid/11033776712943927296"]]
+
+
+def test_typed_command_beats_the_steam_shortcut(tmp_path):
+    svc, fake = make(tmp_path)
+    fake.shortcut = SHORTCUT
+    svc.launch_battlenet()
+    assert fake.started == [["/opt/bnet.sh"]]
+
+
+def test_play_waits_for_the_launcher_before_sending_the_game(tmp_path):
+    svc, fake = make(tmp_path, battlenet_launch_command="")
+    fake.shortcut = SHORTCUT
+    fake.suggested = "env A=1 /p run x"
+    fake.detected = [WOWF]
+    sleeps = []
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        if len(sleeps) == 4:  # Battle.net comes up after a few seconds
+            fake.running.add("Battle.net.exe")
+
+    svc.deps.sleep = sleep
+    assert svc.play("wowf") is None
+    assert fake.started[0][0] == "steam"
+    assert fake.started[1] == ["env", "A=1", "/p", "run", "x", "--exec=launch wowf"]
+
+
+def test_play_gives_up_if_the_launcher_never_appears(tmp_path):
+    svc, fake = make(tmp_path, battlenet_launch_command="")
+    fake.shortcut = SHORTCUT
+    fake.suggested = "env A=1 /p run x"
+    fake.detected = [WOWF]
+    err = svc.play("wowf")
+    assert "did not start" in err
+    assert len(fake.started) == 1
+
+
 def test_launch_ok_when_process_is_still_running(tmp_path):
     svc, fake = make(tmp_path)
     fake.exit_code = None
@@ -86,6 +134,7 @@ def test_early_failure_without_a_log_still_gives_a_message(tmp_path):
 
 def test_play_starts_battlenet_then_game(tmp_path):
     svc, fake = make(tmp_path)
+    svc.deps.sleep = lambda s: fake.running.add("Battle.net.exe")  # the launcher comes up
     assert svc.play("wow") is None
     assert fake.started == [["/opt/bnet.sh"], ["/opt/bnet.sh", "--exec=launch wow"]]
 
@@ -234,6 +283,7 @@ def test_set_launch_command_persists_and_shows_in_status(tmp_path):
     assert svc.get_status()["launch_command"] == ""
     svc.set_launch_command("  /opt/new.sh --x  ")
     assert svc.get_status()["launch_command"] == "/opt/new.sh --x"
+    fake.running.add("Battle.net.exe")
     assert svc.play("wow") is None
 
 

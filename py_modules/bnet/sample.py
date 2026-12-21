@@ -64,8 +64,10 @@ def _tail(path: str, max_bytes: int = 200_000):
         return None
 
 
-def collect_sample(roots: list, out_zip: str, proc_root: str = "/proc", extra_files=None) -> dict:
-    """extra_files maps a name inside the zip to a file path; missing files are skipped."""
+def collect_sample(roots: list, out_zip: str, proc_root: str = "/proc", extra_files=None,
+                   extra_text=None) -> dict:
+    """extra_files maps a name inside the zip to a file path (missing files are skipped).
+    extra_text maps a name inside the zip to text to store."""
     dbs = find_product_dbs(roots)
     if not dbs:
         return {"ok": False, "path": None,
@@ -78,6 +80,8 @@ def collect_sample(roots: list, out_zip: str, proc_root: str = "/proc", extra_fi
                 z.writestr(f"{folder}/agent-files.txt", _file_list(os.path.dirname(db)))
             cmds = procs.matching_cmdlines(PROCESS_PATTERNS, proc_root)
             z.writestr(f"{TOP}/processes.txt", "\n".join(cmds) + "\n")
+            for name, text in (extra_text or {}).items():
+                z.writestr(f"{TOP}/{name}", text)
             for name, path in (extra_files or {}).items():
                 data = _tail(path)
                 if data is not None:

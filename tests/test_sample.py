@@ -62,6 +62,15 @@ def test_extra_files_are_included_and_missing_ones_skipped(tmp_path):
         assert "bnet-sample/gone.log" not in z.namelist()
 
 
+def test_extra_text_is_written_into_the_zip(tmp_path):
+    make_prefix(tmp_path / "compatdata")
+    out = tmp_path / "o.zip"
+    collect_sample([str(tmp_path / "compatdata")], str(out), str(tmp_path),
+                   extra_text={"shortcut.txt": "name=Battle.net"})
+    with zipfile.ZipFile(out) as z:
+        assert z.read("bnet-sample/shortcut.txt") == b"name=Battle.net"
+
+
 def test_no_product_db_returns_clear_message(tmp_path):
     result = collect_sample([str(tmp_path)], str(tmp_path / "o.zip"), str(tmp_path))
     assert result["ok"] is False
