@@ -1,0 +1,47 @@
+import asyncio
+import os
+
+import decky  # provided by Decky Loader on the Deck
+
+from bnet.service import Service
+
+WATCH_INTERVAL_SECONDS = 5
+
+
+class Plugin:
+    service: Service
+    watcher: "asyncio.Task | None" = None
+
+    async def _main(self):
+        settings_path = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
+        data_dir = os.path.expanduser(
+            "~/.local/share/Steam/steamapps/compatdata"
+        )  # refined once patch status is built (Task 4 follow-up)
+        self.service = Service(settings_path, data_dir)
+        self.watcher = asyncio.create_task(self._watch())
+        decky.logger.info("Battle.net Helper started")
+
+    async def _watch(self):
+        while True:
+            self.service.tick()
+            await asyncio.sleep(WATCH_INTERVAL_SECONDS)
+
+    async def _unload(self):
+        if self.watcher:
+            self.watcher.cancel()
+        decky.logger.info("Battle.net Helper stopped")
+
+    async def get_status(self) -> dict:
+        return self.service.get_status()
+
+    async def launch_battlenet(self):
+        return self.service.launch_battlenet()
+
+    async def play(self, product_code: str):
+        return self.service.play(product_code)
+
+    async def close_launcher(self) -> int:
+        return self.service.close_launcher()
+
+    async def set_auto_close(self, value: bool) -> None:
+        self.service.set_auto_close(value)

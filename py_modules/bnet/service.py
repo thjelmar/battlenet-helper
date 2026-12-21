@@ -1,0 +1,132 @@
+import time
+from dataclasses import dataclass, field
+from typing import Callable
+
+from . import launcher, procs
+from . import patch as patch_mod
+from .games import Game, all_games
+from .settings import load_settings, save_settings
+
+LAUNCHER_START_WAIT_SECONDS = 5
+
+
+def _default_pids(names):
+    return procs.find_pids(names)
+
+
+def _default_close(game_names):
+    return procs.close_launcher(game_process_names=game_names)
+
+
+@dataclass
+class Deps:
+    pids: Callable = _default_pids
+    start: Callable = launcher.start
+    close: Callable = _default_close
+    patch: Callable = patch_mod.patch_state
+    downloading: Callable = patch_mod.is_downloading
+    sleep: Callable = time.sleep
+
+
+class Service:
+    """Back end logic. Every public method returns plain data and never raises."""
+
+    def __init__(self, settings_path: str, data_dir: str, deps: Deps = None):
+        self.settings_path = settings_path
+        self.data_dir = data_dir
+        self.deps = deps or Deps()
+        self._handled: set = set()  # games whose launcher close was already dealt with
+
+    def _settings(self):
+        return load_settings(self.settings_path)
+
+    def _launcher_running(self) -> bool:
+        return bool(self.deps.pids(procs.LAUNCHER_NAMES))
+
+    def _game_running(self, game: Game) -> bool:
+        return bool(self.deps.pids(game.process_names))
+
+    def get_status(self) -> dict:
+        try:
+            s = self._settings()
+            return {
+                "launcher_running": self._launcher_running(),
+                "auto_close": s.auto_close_launcher,
+                "games": [
+                    {
+                        "name": g.name,
+                        "product_code": g.product_code,
+                        "running": self._game_running(g),
+                        "patch": self.deps.patch(g, self.data_dir),
+                    }
+                    for g in all_games(s)
+                ],
+                "error": None,
+            }
+        except Exception as e:  # status must never crash the panel
+            return {"launcher_running": False, "auto_close": True, "games": [], "error": str(e)}
+
+    def _start(self, cmd) -> "str | None":
+        try:
+            self.deps.start(cmd)
+            return None
+        except OSError as e:
+            return f"Could not start {cmd[0]}: {e}"
+
+    def launch_battlenet(self) -> "str | None":
+        try:
+            cmd = launcher.battlenet_command(self._settings())
+        except launcher.LaunchError as e:
+            return str(e)
+        if self._launcher_running():
+            return None
+        return self._start(cmd)
+
+    def play(self, product_code: str) -> "str | None":
+        s = self._settings()
+        game = next((g for g in all_games(s) if g.product_code == product_code), None)
+        if game is None:
+            return f"Unknown game: {product_code}"
+        if self._game_running(game):
+            return None
+        try:
+            cmd = launcher.game_command(game, s)
+        except launcher.LaunchError as e:
+            return str(e)
+        if not self._launcher_running():
+            err = self.launch_battlenet()
+            if err:
+                return err
+            self.deps.sleep(LAUNCHER_START_WAIT_SECONDS)
+        return self._start(cmd)
+
+    def close_launcher(self) -> int:
+        names = [n for g in all_games(self._settings()) for n in g.process_names]
+        return self.deps.close(names)
+
+    def set_auto_close(self, value: bool) -> None:
+        s = self._settings()
+        s.auto_close_launcher = bool(value)
+        save_settings(self.settings_path, s)
+
+    def tick(self) -> None:
+        """One watcher step. Closes the launcher once per game session."""
+        try:
+            s = self._settings()
+            games = all_games(s)
+            launcher_up = self._launcher_running()
+            all_names = [n for g in games for n in g.process_names]
+            for g in games:
+                code = g.product_code
+                if not self._game_running(g):
+                    self._handled.discard(code)
+                elif code in self._handled:
+                    continue
+                elif not launcher_up:
+                    self._handled.add(code)  # launcher already gone: leave it alone
+                elif s.auto_close_launcher and not self.deps.downloading(self.data_dir):
+                    self.deps.close(all_names)
+                    self._handled.add(code)
+                    launcher_up = False
+        except Exception:
+            pass  # the watcher must never crash the plugin

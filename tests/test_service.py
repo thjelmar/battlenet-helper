@@ -1,0 +1,159 @@
+import pytest
+
+from bnet.service import Deps, Service
+from bnet.settings import Settings, load_settings, save_settings
+
+
+class Fake:
+    """Fake system: `running` holds process names that are 'running'."""
+
+    def __init__(self, patch="unknown", downloading=False):
+        self.running = set()
+        self.started = []
+        self.closed = []
+        self.patch = patch
+        self.downloading = downloading
+
+    def deps(self):
+        return Deps(
+            pids=lambda names: [1] if any(n in self.running for n in names) else [],
+            start=lambda cmd: self.started.append(cmd),
+            close=self._close,
+            patch=lambda game, d: self.patch,
+            downloading=lambda d: self.downloading,
+            sleep=lambda s: None,
+        )
+
+    def _close(self, game_names):
+        self.closed.append(list(game_names))
+        self.running.discard("Battle.net.exe")
+        return 1
+
+
+def make(tmp_path, fake=None, **settings):
+    fake = fake or Fake()
+    path = str(tmp_path / "settings.json")
+    base = dict(battlenet_launch_command="/opt/bnet.sh")
+    base.update(settings)
+    save_settings(path, Settings(**base))
+    return Service(path, str(tmp_path), fake.deps()), fake
+
+
+def test_play_starts_battlenet_then_game(tmp_path):
+    svc, fake = make(tmp_path)
+    assert svc.play("wow") is None
+    assert fake.started == [["/opt/bnet.sh"], ["/opt/bnet.sh", "--exec=launch wow"]]
+
+
+def test_play_with_launcher_already_running_only_starts_game(tmp_path):
+    svc, fake = make(tmp_path)
+    fake.running.add("Battle.net.exe")
+    svc.play("wow")
+    assert fake.started == [["/opt/bnet.sh", "--exec=launch wow"]]
+
+
+def test_play_does_not_start_second_copy(tmp_path):
+    svc, fake = make(tmp_path)
+    fake.running.add("Wow.exe")
+    assert svc.play("wow") is None
+    assert fake.started == []
+
+
+def test_play_unknown_product_returns_error(tmp_path):
+    svc, fake = make(tmp_path)
+    assert "unknown" in svc.play("nope").lower()
+    assert fake.started == []
+
+
+def test_missing_launch_command_returns_error_not_exception(tmp_path):
+    svc, fake = make(tmp_path, battlenet_launch_command="")
+    assert svc.play("wow") == "Battle.net launch command is not set"
+    assert svc.launch_battlenet() == "Battle.net launch command is not set"
+    assert svc.get_status()["error"] is None
+
+
+def test_launch_failure_returns_error_not_exception(tmp_path):
+    svc, fake = make(tmp_path, battlenet_launch_command="/nope")
+
+    def boom(cmd):
+        raise FileNotFoundError(cmd[0])
+
+    svc.deps.start = boom
+    assert "/nope" in svc.launch_battlenet()
+
+
+def test_tick_closes_launcher_after_game_starts_when_auto_close_on(tmp_path):
+    svc, fake = make(tmp_path)
+    fake.running.update({"Battle.net.exe", "Wow.exe"})
+    svc.tick()
+    assert len(fake.closed) == 1
+    assert "Wow.exe" in fake.closed[0]
+
+
+def test_tick_closes_only_once_per_game_session(tmp_path):
+    svc, fake = make(tmp_path)
+    fake.running.update({"Battle.net.exe", "Wow.exe"})
+    svc.tick()
+    fake.running.add("Battle.net.exe")  # owner reopens launcher while playing
+    svc.tick()
+    assert len(fake.closed) == 1
+    fake.running.discard("Wow.exe")
+    svc.tick()  # game ended: reset
+    fake.running.update({"Battle.net.exe", "Wow.exe"})
+    svc.tick()
+    assert len(fake.closed) == 2
+
+
+def test_tick_waits_while_downloading(tmp_path):
+    svc, fake = make(tmp_path, fake=Fake(downloading=True))
+    fake.running.update({"Battle.net.exe", "Wow.exe"})
+    svc.tick()
+    assert fake.closed == []
+    fake.downloading = False
+    svc.tick()
+    assert len(fake.closed) == 1
+
+
+def test_tick_does_nothing_when_auto_close_off(tmp_path):
+    svc, fake = make(tmp_path, auto_close_launcher=False)
+    fake.running.update({"Battle.net.exe", "Wow.exe"})
+    svc.tick()
+    assert fake.closed == []
+
+
+def test_tick_never_closes_when_game_not_running(tmp_path):
+    svc, fake = make(tmp_path)
+    fake.running.add("Battle.net.exe")
+    svc.tick()
+    assert fake.closed == []
+
+
+def test_tick_after_restart_with_game_running_does_not_touch_game(tmp_path):
+    svc, fake = make(tmp_path)  # fresh service, WoW already running, launcher gone
+    fake.running.add("Wow.exe")
+    svc.tick()
+    assert fake.closed == [] and fake.started == []
+
+
+def test_get_status_reports_patch_unknown_without_blocking(tmp_path):
+    svc, fake = make(tmp_path)
+    fake.running.add("Wow.exe")
+    st = svc.get_status()
+    assert st["launcher_running"] is False
+    assert st["auto_close"] is True
+    assert st["games"][0] == {
+        "name": "World of Warcraft", "product_code": "wow",
+        "running": True, "patch": "unknown",
+    }
+    assert svc.play("wow") is None
+
+
+def test_set_auto_close_persists(tmp_path):
+    svc, fake = make(tmp_path)
+    svc.set_auto_close(False)
+    assert load_settings(str(tmp_path / "settings.json")).auto_close_launcher is False
+
+
+def test_close_launcher_returns_count(tmp_path):
+    svc, fake = make(tmp_path)
+    assert svc.close_launcher() == 1
