@@ -146,7 +146,7 @@ class Service:
                         "name": g.name,
                         "product_code": g.product_code,
                         "running": self._game_running(g),
-                        "patch": self.deps.patch(g, self.data_dir, launcher_running),
+                        "patch": self.deps.patch(g, self.data_dir, launcher_running, game_running=self._game_running(g)),
                     }
                     for g in self._games(s)
                 ],

@@ -95,3 +95,17 @@ def test_another_game_downloading_does_not_change_this_games_state(tmp_path):
     data = make_data(tmp_path, ["[I x] Queue operation - OP_UPDATE for 'fenris'"], [UPTODATE])
     assert patch_state(WOWF, data, True, now=NOW) == "up_to_date"
     assert is_downloading(data, now=NOW) is True
+
+
+def test_a_running_game_counts_as_up_to_date_even_after_battlenet_closed(tmp_path):
+    data = make_data(tmp_path, VERSION_ONLY, [UPTODATE])
+    assert patch_state(WOWF, data, False, game_running=True, now=NOW) == "up_to_date"
+
+
+def test_a_running_game_with_an_unfinished_update_is_still_downloading(tmp_path):
+    data = make_data(tmp_path, ["[I x] Queue operation - OP_UPDATE for 'wowf'"], [UPTODATE])
+    assert patch_state(WOWF, data, False, game_running=True, now=NOW) == "downloading"
+
+
+def test_a_running_game_is_up_to_date_even_with_no_logs_at_all(tmp_path):
+    assert patch_state(WOWF, str(tmp_path), False, game_running=True, now=NOW) == "up_to_date"

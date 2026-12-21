@@ -88,7 +88,8 @@ def _client_state(data_dir: str, uid: str):
     return state
 
 
-def patch_state(game: Game, data_dir: str, launcher_running: bool = False, now: float = None) -> str:
+def patch_state(game: Game, data_dir: str, launcher_running: bool = False, now: float = None,
+                game_running: bool = False) -> str:
     try:
         now = time.time() if now is None else now
         if game.product_code in _active_operations(data_dir, now):
@@ -97,7 +98,8 @@ def patch_state(game: Game, data_dir: str, launcher_running: bool = False, now: 
             return UP_TO_DATE
     except Exception:
         pass
-    return UNKNOWN
+    # Battle.net won't start an outdated game, so a running one was up to date when it started.
+    return UP_TO_DATE if game_running else UNKNOWN
 
 
 def is_downloading(data_dir: str, now: float = None) -> bool:

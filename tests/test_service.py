@@ -33,7 +33,7 @@ class Fake:
             pids=lambda names: [1] if any(n in self.running for n in names) else [],
             start=self._start,
             close=self._close,
-            patch=lambda game, d, running=False: self.patch,
+            patch=lambda game, d, running=False, game_running=False: self.patch,
             downloading=lambda d: self.downloading,
             sleep=lambda s: None,
             detect=lambda: list(self.detected),
