@@ -193,7 +193,7 @@ class Service:
             raise launcher.LaunchError(
                 "Could not find the running Battle.net to send the game to. "
                 "Start Battle.net from Steam first, or enter a launch command in Settings.")
-        return recipe_mod.build_forward_command(found, game.product_code)
+        return recipe_mod.build_forward_command(found, game.launch_code)
 
     def launch_battlenet(self) -> "str | None":
         try:

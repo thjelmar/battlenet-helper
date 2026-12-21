@@ -112,3 +112,10 @@ def test_detector_without_db_returns_empty(tmp_path):
     d = Detector([str(tmp_path / "nothing")])
     assert d.games() == [] and d.db_path is None
 
+
+
+def test_wowf_is_sent_to_battlenet_by_its_product_code():
+    from bnet.detect import _make_game
+    g = _make_game("wowf")
+    assert g.product_code == "wowf" and g.launch_code == "WoWF"
+    assert _make_game("fenris").launch_code == "fenris"  # no special code known

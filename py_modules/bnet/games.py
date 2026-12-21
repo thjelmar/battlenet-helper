@@ -8,6 +8,11 @@ class Game:
     name: str
     product_code: str
     process_names: list
+    exec_code: str = ""  # what Battle.net calls the game in "--exec=launch <code>", if different
+
+    @property
+    def launch_code(self) -> str:
+        return self.exec_code or self.product_code
 
 
 WOW = Game("World of Warcraft", "wow", ["Wow.exe"])

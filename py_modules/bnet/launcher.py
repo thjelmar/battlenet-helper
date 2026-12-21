@@ -21,7 +21,7 @@ def battlenet_command(s: Settings) -> list:
 
 
 def game_command(game: Game, s: Settings) -> list:
-    return battlenet_command(s) + [f"--exec=launch {game.product_code}"]
+    return battlenet_command(s) + [f"--exec=launch {game.launch_code}"]
 
 
 def _open_log(log_path: str, cmd: list):

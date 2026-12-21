@@ -32,6 +32,10 @@ KNOWN = {
 }
 
 
+# uid -> the product code Battle.net uses in "--exec=launch <code>" (seen in its own log).
+EXEC_CODES = {"wowf": "WoWF"}
+
+
 def _varint(b: bytes, i: int):
     result = shift = 0
     while True:
@@ -75,7 +79,7 @@ def _make_game(uid: str) -> Game:
     name, procs = KNOWN.get(uid, (default_name, None if is_wow else []))
     if procs is None:
         procs = [f"-uid {uid} "]
-    return Game(name, uid, list(procs))
+    return Game(name, uid, list(procs), exec_code=EXEC_CODES.get(uid, ""))
 
 
 def parse_product_db(data: bytes) -> list:

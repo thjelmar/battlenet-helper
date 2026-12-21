@@ -406,3 +406,12 @@ def test_status_includes_the_installed_build(tmp_path):
 def test_close_launcher_returns_count(tmp_path):
     svc, fake = make(tmp_path)
     assert svc.close_launcher() == 1
+
+
+def test_game_is_sent_using_its_launch_code(tmp_path):
+    svc, fake = make(tmp_path, battlenet_launch_command="")
+    fake.recipe = RECIPE
+    fake.detected = [Game("World of Warcraft: Forever", "wowf", ["x"], exec_code="WoWF")]
+    fake.running.add("Battle.net.exe")
+    assert svc.play("wowf") is None
+    assert fake.started == [build_forward_command(RECIPE, "WoWF")]
