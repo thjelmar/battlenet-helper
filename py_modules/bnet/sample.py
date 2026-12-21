@@ -1,7 +1,8 @@
 """Collect a small sample of Battle.net's local data for the plugin's builder.
 
 Copies only product.db, a list of file names and sizes, the running
-Battle.net/WoW programs, and the launch-related lines of Battle.net's log. It never copies Battle.net.config (it can hold a
+Battle.net/WoW programs, the launch-related lines of Battle.net's log, and the Agent's
+patch result and recent operation logs. It never copies Battle.net.config (it can hold a
 saved account name), and it skips the Windows user and system folders.
 """
 import glob
@@ -101,6 +102,29 @@ def client_log_text(roots: list) -> str:
     return "\n".join(out) + "\n"
 
 
+MAX_OPERATION_LOG_BYTES = 4_000
+OPERATION_LOGS = 3
+
+
+def agent_state_text(agent_dir: str) -> str:
+    """What Battle.net's Agent says about downloads and patches: .patch.result and the newest
+    Operations logs (lines with an '@' are dropped in case they hold an email address)."""
+    out = []
+    data = _tail(os.path.join(agent_dir, ".patch.result"), 500)
+    if data is None:
+        out.append("== no .patch.result file")
+    else:
+        out.append("== .patch.result")
+        out.append(data.decode("utf-8", errors="replace").strip())
+    logs = glob.glob(os.path.join(agent_dir, "Agent.*", "Logs", "Operations-*.log"))
+    logs.sort(key=lambda p: os.path.getmtime(p), reverse=True)
+    for path in logs[:OPERATION_LOGS]:
+        out.append(f"== {os.path.relpath(path, agent_dir).replace(os.sep, '/')}")
+        text = (_tail(path, MAX_OPERATION_LOG_BYTES) or b"").decode("utf-8", errors="replace")
+        out.extend(ln for ln in text.splitlines() if "@" not in ln)
+    return "\n".join(out) + "\n"
+
+
 def collect_sample(roots: list, out_zip: str, proc_root: str = "/proc", extra_files=None,
                    extra_text=None) -> dict:
     """extra_files maps a name inside the zip to a file path (missing files are skipped).
@@ -115,6 +139,7 @@ def collect_sample(roots: list, out_zip: str, proc_root: str = "/proc", extra_fi
                 folder = TOP if len(dbs) == 1 else f"{TOP}/install-{i}"
                 z.write(db, f"{folder}/product.db")
                 z.writestr(f"{folder}/agent-files.txt", _file_list(os.path.dirname(db)))
+                z.writestr(f"{folder}/agent-state.txt", agent_state_text(os.path.dirname(db)))
             cmds = procs.matching_cmdlines(PROCESS_PATTERNS, proc_root)
             z.writestr(f"{TOP}/processes.txt", "\n".join(cmds) + "\n")
             z.writestr(f"{TOP}/client-log-launch-lines.txt", client_log_text(roots))

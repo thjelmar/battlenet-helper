@@ -138,3 +138,48 @@ def test_filtered_client_log_caps_the_size(tmp_path):
     root, logs = _make_logs(tmp_path)
     (logs / "battle.net-1.log").write_text("launch line\n" * 5000)
     assert len(client_log_text([str(root)]).splitlines()) <= 410
+
+
+def _make_agent(tmp_path):
+    agent = tmp_path / "Agent"
+    logs = agent / "Agent.9922" / "Logs"
+    logs.mkdir(parents=True)
+    return agent, logs
+
+
+def test_agent_state_includes_patch_result_and_recent_operation_logs(tmp_path):
+    from bnet.sample import agent_state_text
+    agent, logs = _make_agent(tmp_path)
+    (agent / ".patch.result").write_text("0")
+    (logs / "Operations-1.log").write_text("op: update wowf progress 40%\nuser me@example.com did a thing\n")
+    (logs / "Agent-1.log").write_text("not an operations log")
+    text = agent_state_text(str(agent))
+    assert ".patch.result" in text and "0" in text
+    assert "update wowf progress" in text
+    assert "@" not in text and "not an operations log" not in text
+
+
+def test_agent_state_copes_with_missing_files(tmp_path):
+    from bnet.sample import agent_state_text
+    assert "no .patch.result" in agent_state_text(str(tmp_path)).lower()
+
+
+def test_agent_state_limits_how_much_it_copies(tmp_path):
+    from bnet.sample import agent_state_text
+    agent, logs = _make_agent(tmp_path)
+    for i in range(6):
+        (logs / f"Operations-{i}.log").write_text(("x" * 50 + "\n") * 500)
+    assert len(agent_state_text(str(agent))) < 30_000
+
+
+def test_sample_zip_contains_agent_state(tmp_path):
+    import zipfile
+    from bnet.sample import collect_sample
+    agent = tmp_path / "c" / "pfx" / "drive_c" / "ProgramData" / "Battle.net" / "Agent"
+    agent.mkdir(parents=True)
+    (agent / "product.db").write_bytes(b"x")
+    (agent / ".patch.result").write_text("7")
+    out = tmp_path / "s.zip"
+    assert collect_sample([str(tmp_path / "c")], str(out), proc_root=str(tmp_path))["ok"]
+    with zipfile.ZipFile(out) as z:
+        assert "7" in z.read("bnet-sample/agent-state.txt").decode()
