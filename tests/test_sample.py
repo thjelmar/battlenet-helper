@@ -214,3 +214,26 @@ def test_sample_zip_has_a_products_file(tmp_path):
     assert collect_sample([str(tmp_path / "c")], str(out), proc_root=str(tmp_path))["ok"]
     with zipfile.ZipFile(out) as z:
         assert "Fen_fenris" in z.read("bnet-sample/client-log-products.txt").decode()
+
+
+def test_exec_window_keeps_the_log_after_the_first_command_and_drops_emails(tmp_path):
+    from bnet.sample import exec_window_text
+    root, logs = _make_logs(tmp_path)
+    lines = ["I 2026-12-21 19:02:00.0 [Main] {Main} before the command"]
+    lines.append("I 2026-12-21 19:02:46.0 [Main] {Main} Command line arguments: {[0]=--exec=launch WoWC}")
+    lines += [f"D 2026-12-21 19:02:47.{i} [X] {{Main}} after {i}" for i in range(5)]
+    lines.append("I 2026-12-21 19:02:48.0 [Account] {Main} me@example.com")
+    (logs / "battle.net-1.log").write_text("\n".join(lines) + "\n")
+    text = exec_window_text([str(root)])
+    assert "before the command" not in text and "after 4" in text and "--exec=launch WoWC" in text
+    assert "@" not in text
+
+
+def test_launch_lines_skip_the_flood_of_install_state_lines(tmp_path):
+    from bnet.sample import client_log_text, LOG_KEYWORDS
+    root, logs = _make_logs(tmp_path)
+    (logs / "battle.net-1.log").write_text(
+        "D 2026-12-21 19:02:19.9 [ProductState] {Main} InstallState (w3): currentOperation=Install currentOperationStatus=New\n"
+        "D 2026-12-21 19:02:20.9 [ProductState] {Main} InstallState (wowf): currentOperation=UpToDate currentOperationStatus=Paused installed=1\n")
+    text = client_log_text([str(root)], LOG_KEYWORDS, 400)
+    assert "(w3)" not in text and "(wowf)" in text

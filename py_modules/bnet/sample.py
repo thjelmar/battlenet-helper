@@ -7,6 +7,7 @@ saved account name), and it skips the Windows user and system folders.
 """
 import glob
 import os
+import re
 import zipfile
 
 from . import procs
@@ -82,6 +83,24 @@ def _client_log_paths(roots: list) -> list:
     return found[:3]
 
 
+_NOT_INSTALLED = re.compile(r"InstallState \([^)]+\): currentOperation=Install currentOperationStatus=New\s*$")
+MAX_EXEC_LINES = 200
+
+
+def exec_window_text(roots: list) -> str:
+    """Battle.net's own log from the first '--exec=' command on: what it did with each command.
+    Lines that could hold an email address are left out."""
+    paths = [p for p in _client_log_paths(roots) if os.path.basename(p).startswith("battle.net-")]
+    if not paths:
+        return "No Battle.net client log found.\n"
+    lines = (_tail(paths[0]) or b"").decode("utf-8", errors="replace").splitlines()
+    start = next((i for i, l in enumerate(lines) if "--exec=" in l), None)
+    if start is None:
+        return "No --exec command in the newest client log.\n"
+    out = [l.strip()[:MAX_LINE_CHARS] for l in lines[start:] if "@" not in l and not _NOT_INSTALLED.search(l)]
+    return "\n".join(out[:MAX_EXEC_LINES]) + "\n"
+
+
 PRODUCT_KEYWORDS = ("productcode", "uniqueid", "gameresource created", "product modified",
                     "unbound entity", "selecting game family")
 MAX_PRODUCT_LINES = 250
@@ -102,6 +121,8 @@ def client_log_text(roots: list, keywords=LOG_KEYWORDS, max_lines: int = MAX_LOG
             low = line.lower()
             if "@" in line or not any(k in low for k in keywords):
                 continue
+            if _NOT_INSTALLED.search(line):
+                continue  # hundreds of "Install ... New" lines for games that aren't installed
             message = line.split(None, 3)[-1]  # the text after the date and time
             if message in seen:
                 continue
@@ -153,6 +174,7 @@ def collect_sample(roots: list, out_zip: str, proc_root: str = "/proc", extra_fi
             cmds = procs.matching_cmdlines(PROCESS_PATTERNS, proc_root)
             z.writestr(f"{TOP}/processes.txt", "\n".join(cmds) + "\n")
             z.writestr(f"{TOP}/client-log-launch-lines.txt", client_log_text(roots))
+            z.writestr(f"{TOP}/client-log-after-exec.txt", exec_window_text(roots))
             z.writestr(f"{TOP}/client-log-products.txt",
                        client_log_text(roots, PRODUCT_KEYWORDS, MAX_PRODUCT_LINES))
             for name, text in (extra_text or {}).items():
