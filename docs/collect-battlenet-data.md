@@ -15,9 +15,8 @@ name.
 ## Steps
 
 1. In Gaming Mode, start Battle.net and then World of Warcraft. Wait until the
-   character screen shows. Then return to Battle.net's panel: press the
-   **Steam** button, then open Quick Access with the **...** button.
-   This lets the sample record the running program names.
+   character screen shows. Then open Quick Access with the **...** button.
+   Leave WoW running, so the sample records the program names.
 2. Open **Battle.net Helper**, scroll to **Settings** and select
    **Save sample for builder**.
 3. The panel shows "Saved" and the file path, `bnet-sample.zip` in your home
