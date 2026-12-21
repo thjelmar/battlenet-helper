@@ -88,6 +88,7 @@ const launchBattlenet = callable("launch_battlenet");
 const play = callable("play");
 const closeLauncher = callable("close_launcher");
 const setAutoClose = callable("set_auto_close");
+const saveSample = callable("save_sample");
 const setLaunchCommand = callable("set_launch_command");
 const addGame = callable("add_game");
 const removeGame = callable("remove_game");
@@ -145,7 +146,7 @@ function Content() {
                                     setNewProc("");
                                 }
                                 return err;
-                            }), children: "Add game" }) })] })] }));
+                            }), children: "Add game" }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", description: "Saves bnet-sample.zip in your home folder to send to the builder", onClick: () => run(saveSample), children: "Save sample for builder" }) })] })] }));
 }
 var index = definePlugin(() => ({
     name: "Battle.net Helper",

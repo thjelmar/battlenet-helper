@@ -17,6 +17,7 @@ import {
   launchBattlenet,
   play,
   removeGame,
+  saveSample,
   setAutoClose,
   setLaunchCommand,
 } from "./api";
@@ -162,6 +163,15 @@ function Content() {
             }
           >
             Add game
+          </ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            description="Saves bnet-sample.zip in your home folder to send to the builder"
+            onClick={() => run(saveSample)}
+          >
+            Save sample for builder
           </ButtonItem>
         </PanelSectionRow>
       </PanelSection>

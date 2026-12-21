@@ -19,11 +19,17 @@ def _cmdlines(proc_root: str):
                 raw = f.read()
         except OSError:
             continue
-        yield int(entry), raw.replace(b"\0", b" ").decode("utf-8", "replace").lower()
+        yield int(entry), raw.replace(b"\0", b" ").decode("utf-8", "replace")
 
 
 def _matches(cmdline: str, names) -> bool:
-    return any(n.lower() in cmdline for n in names)
+    lowered = cmdline.lower()
+    return any(n.lower() in lowered for n in names)
+
+
+def matching_cmdlines(names: list, proc_root: str = "/proc") -> list:
+    """Command lines, in their original case, that contain any name."""
+    return [cmd.strip() for _, cmd in _cmdlines(proc_root) if _matches(cmd, names)]
 
 
 def find_pids(names: list, proc_root: str = "/proc") -> list:

@@ -192,6 +192,23 @@ def test_set_launch_command_persists_and_shows_in_status(tmp_path):
     assert svc.play("wow") is None
 
 
+def test_save_sample_returns_message_from_collector(tmp_path):
+    svc, fake = make(tmp_path)
+    svc.deps.collect = lambda: {"ok": True, "path": "/home/deck/bnet-sample.zip",
+                                "message": "Saved /home/deck/bnet-sample.zip"}
+    assert svc.save_sample() == "Saved /home/deck/bnet-sample.zip"
+
+
+def test_save_sample_never_raises(tmp_path):
+    svc, fake = make(tmp_path)
+
+    def boom():
+        raise RuntimeError("disk full")
+
+    svc.deps.collect = boom
+    assert "disk full" in svc.save_sample()
+
+
 def test_close_launcher_returns_count(tmp_path):
     svc, fake = make(tmp_path)
     assert svc.close_launcher() == 1

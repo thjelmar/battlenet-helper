@@ -47,6 +47,9 @@ class Plugin:
     async def set_auto_close(self, value: bool) -> None:
         self.service.set_auto_close(value)
 
+    async def save_sample(self) -> str:
+        return await asyncio.to_thread(self.service.save_sample)
+
     async def set_launch_command(self, command: str) -> None:
         self.service.set_launch_command(command)
 

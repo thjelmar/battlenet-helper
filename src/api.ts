@@ -20,6 +20,7 @@ export const launchBattlenet = callable<[], string | null>("launch_battlenet");
 export const play = callable<[code: string], string | null>("play");
 export const closeLauncher = callable<[], number>("close_launcher");
 export const setAutoClose = callable<[value: boolean], void>("set_auto_close");
+export const saveSample = callable<[], string>("save_sample");
 export const setLaunchCommand = callable<[command: string], void>("set_launch_command");
 export const addGame = callable<[name: string, code: string, proc: string], string | null>("add_game");
 export const removeGame = callable<[code: string], void>("remove_game");

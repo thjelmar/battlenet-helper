@@ -1,0 +1,72 @@
+"""Collect a small sample of Battle.net's local data for the plugin's builder.
+
+Copies only product.db, a list of file names and sizes, and the running
+Battle.net/WoW programs. It never copies Battle.net.config (it can hold a
+saved account name), and it skips the Windows user and system folders.
+"""
+import os
+import zipfile
+
+from . import procs
+
+SKIP_DIRS = {"users", "windows", "program files", "program files (x86)", "steamapps"}
+MAX_DEPTH = 10
+PROCESS_PATTERNS = ["battle.net", "wow"]
+TOP = "bnet-sample"
+
+
+def default_roots(home: str = None) -> list:
+    home = home or os.path.expanduser("~")
+    return [
+        os.path.join(home, ".local/share/Steam/steamapps/compatdata"),
+        os.path.join(home, "Games"),
+        os.path.join(home, ".var"),
+    ]
+
+
+def find_product_dbs(roots: list) -> list:
+    found = []
+    for root in roots:
+        if not os.path.isdir(root):
+            continue
+        base_depth = root.rstrip(os.sep).count(os.sep)
+        for dirpath, dirnames, filenames in os.walk(root):
+            depth = dirpath.count(os.sep) - base_depth
+            dirnames[:] = [d for d in dirnames
+                           if d.lower() not in SKIP_DIRS and depth < MAX_DEPTH]
+            for name in filenames:
+                if name.lower() == "product.db":
+                    found.append(os.path.join(dirpath, name))
+    return sorted(found)
+
+
+def _file_list(folder: str) -> str:
+    lines = []
+    for dirpath, _, filenames in os.walk(folder):
+        for name in sorted(filenames):
+            full = os.path.join(dirpath, name)
+            rel = os.path.relpath(full, folder).replace(os.sep, "/")
+            try:
+                size = os.path.getsize(full)
+            except OSError:
+                size = -1
+            lines.append(f"{rel}\t{size}")
+    return "\n".join(sorted(lines)) + "\n"
+
+
+def collect_sample(roots: list, out_zip: str, proc_root: str = "/proc") -> dict:
+    dbs = find_product_dbs(roots)
+    if not dbs:
+        return {"ok": False, "path": None,
+                "message": "Could not find Battle.net's product.db. Open Battle.net once, then try again."}
+    try:
+        with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as z:
+            for i, db in enumerate(dbs, start=1):
+                folder = TOP if len(dbs) == 1 else f"{TOP}/install-{i}"
+                z.write(db, f"{folder}/product.db")
+                z.writestr(f"{folder}/agent-files.txt", _file_list(os.path.dirname(db)))
+            cmds = procs.matching_cmdlines(PROCESS_PATTERNS, proc_root)
+            z.writestr(f"{TOP}/processes.txt", "\n".join(cmds) + "\n")
+    except OSError as e:
+        return {"ok": False, "path": None, "message": f"Could not write the sample: {e}"}
+    return {"ok": True, "path": out_zip, "message": f"Saved {out_zip}"}

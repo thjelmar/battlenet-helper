@@ -1,0 +1,66 @@
+import zipfile
+
+from bnet.sample import collect_sample, find_product_dbs
+
+
+def make_prefix(root, name="123"):
+    agent = root / name / "pfx" / "drive_c" / "ProgramData" / "Battle.net" / "Agent"
+    agent.mkdir(parents=True)
+    (agent / "product.db").write_bytes(b"DB")
+    (agent / "Agent.9999").mkdir()
+    (agent / "Agent.9999" / "x.log").write_text("hello")
+    roaming = root / name / "pfx" / "drive_c" / "users" / "steamuser" / "AppData" / "Roaming" / "Battle.net"
+    roaming.mkdir(parents=True)
+    (roaming / "Battle.net.config").write_text("SavedAccountNames: me@example.com")
+    return agent / "product.db"
+
+
+def make_proc(root, pid, cmdline):
+    d = root / str(pid)
+    d.mkdir()
+    (d / "cmdline").write_bytes(cmdline.replace(" ", "\0").encode() + b"\0")
+
+
+def test_finds_product_db_in_compat_layout(tmp_path):
+    db = make_prefix(tmp_path / "compatdata")
+    assert find_product_dbs([str(tmp_path / "compatdata")]) == [str(db)]
+
+
+def test_missing_root_is_ignored(tmp_path):
+    assert find_product_dbs([str(tmp_path / "nope")]) == []
+
+
+def test_zip_has_expected_files_and_no_config(tmp_path):
+    make_prefix(tmp_path / "compatdata")
+    proc = tmp_path / "proc"
+    proc.mkdir()
+    make_proc(proc, 5, "Z:\\x\\Wow.exe -foo")
+    make_proc(proc, 6, "bash")
+    out = tmp_path / "out.zip"
+    result = collect_sample([str(tmp_path / "compatdata")], str(out), str(proc))
+    assert result["ok"] is True
+    with zipfile.ZipFile(out) as z:
+        names = z.namelist()
+        assert "bnet-sample/product.db" in names
+        assert not any("config" in n.lower() for n in names)
+        files = z.read("bnet-sample/agent-files.txt").decode()
+        assert "Agent.9999/x.log" in files and "5" in files  # path and size
+        procs_txt = z.read("bnet-sample/processes.txt").decode()
+        assert "Wow.exe" in procs_txt and "bash" not in procs_txt
+
+
+def test_no_product_db_returns_clear_message(tmp_path):
+    result = collect_sample([str(tmp_path)], str(tmp_path / "o.zip"), str(tmp_path))
+    assert result["ok"] is False
+    assert "product.db" in result["message"]
+    assert not (tmp_path / "o.zip").exists()
+
+
+def test_two_installs_go_in_separate_folders(tmp_path):
+    make_prefix(tmp_path / "compatdata", "1")
+    make_prefix(tmp_path / "compatdata", "2")
+    out = tmp_path / "o.zip"
+    assert collect_sample([str(tmp_path / "compatdata")], str(out), str(tmp_path))["ok"]
+    with zipfile.ZipFile(out) as z:
+        dbs = [n for n in z.namelist() if n.endswith("product.db")]
+    assert len(dbs) == 2 and len(set(dbs)) == 2

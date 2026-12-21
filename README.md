@@ -15,14 +15,19 @@ It never types or stores your password. Sign in to Battle.net once and keep
 
 You need [Decky Loader](https://decky.xyz) installed on the Deck first.
 
-1. Download this repository as a ZIP and unzip it on the Deck (Desktop Mode).
-2. Copy the unzipped folder to `~/homebrew/plugins/` and rename it
-   `Battle.net Helper`. The folder must contain `main.py`, `plugin.json`,
-   `package.json`, `py_modules` and `dist`.
-3. Restart Decky Loader: open a terminal and run
-   `sudo systemctl restart plugin_loader`.
-4. Switch back to Gaming Mode and open Quick Access. Find the plug icon, then
-   **Battle.net Helper**.
+You can do all of this with the controller. No terminal is needed.
+
+1. In the Deck's browser, open the `release` folder in this repository and
+   download `Battle.net-Helper.zip`. Don't unzip it.
+2. Open Quick Access, then the Decky (plug) icon, then the **gear** icon
+   (Decky settings).
+3. Under **General**, turn on **Developer mode**.
+4. Open the new **Developer** page and choose **Install Plugin from ZIP**.
+   Pick `Battle.net-Helper.zip` in your **Downloads** folder.
+5. Battle.net Helper now appears in the Decky list.
+
+To update the plugin, remove the old copy first (Decky list, **Battle.net
+Helper**, then the **menu** button, then **Uninstall**), and install the new ZIP.
 
 ## First-time setup
 

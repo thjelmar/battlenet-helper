@@ -2,7 +2,9 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable
 
-from . import launcher, procs
+import os
+
+from . import launcher, procs, sample
 from . import patch as patch_mod
 from .games import Game, all_games
 from .settings import load_settings, save_settings
@@ -18,6 +20,11 @@ def _default_close(game_names):
     return procs.close_launcher(game_process_names=game_names)
 
 
+def _default_collect():
+    home = os.path.expanduser("~")
+    return sample.collect_sample(sample.default_roots(home), os.path.join(home, "bnet-sample.zip"))
+
+
 @dataclass
 class Deps:
     pids: Callable = _default_pids
@@ -26,6 +33,7 @@ class Deps:
     patch: Callable = patch_mod.patch_state
     downloading: Callable = patch_mod.is_downloading
     sleep: Callable = time.sleep
+    collect: Callable = _default_collect
 
 
 class Service:
@@ -110,6 +118,13 @@ class Service:
         s = self._settings()
         s.auto_close_launcher = bool(value)
         save_settings(self.settings_path, s)
+
+    def save_sample(self) -> str:
+        """Save a sample of Battle.net's data to ~/bnet-sample.zip. Returns a message."""
+        try:
+            return self.deps.collect()["message"]
+        except Exception as e:
+            return f"Could not save the sample: {e}"
 
     def set_launch_command(self, command: str) -> None:
         s = self._settings()
