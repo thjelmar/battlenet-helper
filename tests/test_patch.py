@@ -122,3 +122,27 @@ def test_a_running_game_is_up_to_date_even_if_the_log_says_update(tmp_path):
     waiting = UPTODATE.replace("UpToDate", "Update")
     data = make_data(tmp_path, VERSION_ONLY, [waiting])
     assert patch_state(WOWF, data, True, now=NOW, game_running=True) == "up_to_date"
+
+
+UNFINISHED = ["[I 2026-12-21 16:26:49.0579] Reservation Created for wowf:OP_UPDATE",
+              "[I 2026-12-21 16:26:49.0999] Queue operation - OP_UPDATE for 'wowf'",
+              "[I 2026-12-21 16:26:49.0000] Active operation nullptr replaced by OP_UPDATE for 'wowf'"]
+RUNNING = ("D 2026-12-21 16:34:30.788523 [ProductState] {Main} InstallState (wowf): "
+           "bytesToDownload=17622355737 updatesToApplySize=1 downloadRate=5 downloadRemaining=1 progress=0.626")
+FINISHED = ("D 2026-12-21 16:38:41.014699 [ProductState] {Main} InstallState (wowf): "
+            "currentOperationStatus=Finalizing bytesToDownload=0 updatesToApplySize=0 downloadRate=0 progress=1 playable=1")
+
+
+def test_downloading_while_the_client_shows_progress_below_one(tmp_path):
+    data = make_data(tmp_path, UNFINISHED, [RUNNING])
+    assert patch_state(WOWF, data, True, now=NOW) == "downloading"
+
+
+def test_up_to_date_when_the_client_says_the_download_finished_even_if_the_agent_never_does(tmp_path):
+    data = make_data(tmp_path, UNFINISHED, [RUNNING, FINISHED])
+    assert patch_state(WOWF, data, True, now=NOW) == "up_to_date"
+
+
+def test_a_newer_download_after_a_finished_one_counts_as_downloading(tmp_path):
+    data = make_data(tmp_path, UNFINISHED, [FINISHED, RUNNING])
+    assert patch_state(WOWF, data, True, now=NOW) == "downloading"

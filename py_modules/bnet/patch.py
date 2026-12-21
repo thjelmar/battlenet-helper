@@ -29,6 +29,7 @@ READ_BYTES = 300_000
 _START = re.compile(r"(?:Queue operation - |replaced by )(OP_[A-Z_]+) for '([^']+)'")
 _DONE = re.compile(r"(OP_[A-Z_]+) for '([^']+)' completed")
 _STATE = re.compile(r"InstallState \(([^)]+)\): currentOperation=(\w+)")
+_PROGRESS = re.compile(r"InstallState \(([^)]+)\):[^\n]*?\bprogress=([\d.]+)")
 
 _agent_dirs: dict = {}
 
@@ -88,12 +89,31 @@ def _client_state(data_dir: str, uid: str):
     return state
 
 
+def _download_finished(data_dir: str, uid: str) -> bool:
+    """True if the client's newest progress line for this game says the download is complete.
+    The Agent's log never marks a big game update as finished, but the client's does."""
+    paths = [p for p in sample._client_log_paths([data_dir])
+             if os.path.basename(p).startswith("battle.net-")]
+    if not paths:
+        return False
+    progress = None
+    for uid_found, value in _PROGRESS.findall(_read(paths[0])):
+        if uid_found == uid:
+            try:
+                progress = float(value)
+            except ValueError:
+                pass
+    return progress is not None and progress >= 1.0
+
+
 def patch_state(game: Game, data_dir: str, launcher_running: bool = False, now: float = None,
                 game_running: bool = False) -> str:
     try:
         now = time.time() if now is None else now
         if game.product_code in _active_operations(data_dir, now):
-            return DOWNLOADING
+            if not (launcher_running and _download_finished(data_dir, game.product_code)):
+                return DOWNLOADING
+            return UP_TO_DATE
         if launcher_running and not game_running:
             state = _client_state(data_dir, game.product_code)
             if state == "UpToDate":
