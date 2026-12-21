@@ -438,3 +438,13 @@ def test_install_update_without_an_overlay_folder_returns_a_message_not_an_error
     svc.deps.http_get = lambda url: b'{"build": 99, "url": "https://raw.githubusercontent.com/thjelmar/battlenet-helper/main/x.zip", "sha256": "y"}'
     r = svc.install_update()
     assert r["ok"] is False and "by hand" in r["message"].lower()
+
+
+def test_status_reports_the_running_build_separately_from_the_saved_one(tmp_path):
+    import bnet_boot
+    svc, fake = make(tmp_path)
+    (tmp_path / "plugin").mkdir()
+    (tmp_path / "plugin" / "version.json").write_text('{"build": 10}')
+    bnet_boot._active_build = 0
+    st = svc.get_status()
+    assert st["running_build"] == 10 and st["installed_build"] == 10

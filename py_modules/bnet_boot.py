@@ -16,6 +16,14 @@ import os
 import sys
 
 
+_active_build = 0  # the saved copy whose code is loaded now, or 0 for the installed copy
+
+
+def running_build(plugin_dir: str) -> int:
+    """The build whose Python code is running right now."""
+    return _active_build or read_build(plugin_dir)
+
+
 def _current(overlay_dir: str) -> int:
     try:
         with open(os.path.join(overlay_dir, "current.json"), encoding="utf-8") as f:
@@ -54,22 +62,43 @@ def overlay_path(overlay_dir: str, build: int) -> str:
 def activate(overlay_dir, bundled_build: int) -> int:
     """Put the saved copy first on the import path if it's newer than the installed one.
     Call this before importing `bnet`. Returns the build now in use from the overlay, or 0."""
+    global _active_build
     build = overlay_build(overlay_dir)
     if build and build > bundled_build:
         sys.path.insert(0, overlay_path(overlay_dir, build))
+        _active_build = build
         return build
+    _active_build = 0
     return 0
+
+
+def _forget_modules() -> None:
+    for name in [n for n in sys.modules if n == "bnet" or n.startswith("bnet.")]:
+        del sys.modules[name]
+
+
+def reload(overlay_dir, bundled_build: int) -> int:
+    """Switch to the newest saved copy while the plugin runs: drop the old copy's path and every
+    loaded `bnet` module, then activate again. The caller imports `bnet` afterwards."""
+    global _active_build
+    if overlay_dir:
+        prefix = os.path.join(overlay_dir, "")
+        sys.path[:] = [p for p in sys.path if not p.startswith(prefix)]
+    _forget_modules()
+    _active_build = 0
+    return activate(overlay_dir, bundled_build)
 
 
 def deactivate(overlay_dir) -> None:
     """Stop using the saved copy (it failed to load): forget it and mark it bad."""
+    global _active_build
     build = overlay_build(overlay_dir)
     if not build:
         return
     path = overlay_path(overlay_dir, build)
     sys.path[:] = [p for p in sys.path if p != path]
-    for name in [n for n in sys.modules if n == "bnet" or n.startswith("bnet.")]:
-        del sys.modules[name]
+    _forget_modules()
+    _active_build = 0
     try:
         with open(os.path.join(overlay_dir, f"bad-{build}"), "w", encoding="utf-8") as f:
             f.write("failed to load\n")

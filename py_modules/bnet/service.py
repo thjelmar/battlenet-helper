@@ -4,6 +4,8 @@ from typing import Callable
 
 import os
 
+import bnet_boot
+
 from . import detect, launcher, procs, sample, shortcuts, updater
 from . import patch as patch_mod
 from . import recipe as recipe_mod
@@ -139,6 +141,7 @@ class Service:
                 "auto_close": s.auto_close_launcher,
                 "launch_command": s.battlenet_launch_command,
                 "installed_build": updater.effective_build(self.plugin_dir, self.overlay_dir),
+                "running_build": bnet_boot.running_build(self.plugin_dir),
                 "shortcut": ({"name": shortcut["name"], "starts_a_game": shortcut["starts_a_game"]}
                              if shortcut else None),
                 "games": [
@@ -154,7 +157,7 @@ class Service:
             }
         except Exception as e:  # status must never crash the panel
             return {"launcher_running": False, "auto_close": True, "launch_command": "",
-                    "installed_build": 0, "shortcut": None, "games": [], "error": str(e)}
+                    "installed_build": 0, "running_build": 0, "shortcut": None, "games": [], "error": str(e)}
 
     def _start(self, cmd) -> "str | None":
         try:

@@ -13,6 +13,7 @@ import {
   Status,
   UpdateResult,
   addGame,
+  applyUpdate,
   checkUpdate,
   closeLauncher,
   installUpdate,
@@ -134,7 +135,30 @@ function Content() {
       </PanelSection>
 
       <PanelSection title="Updates">
-        <PanelSectionRow>Installed version: {formatBuild(status.installed_build)}</PanelSectionRow>
+        <PanelSectionRow>Running version: {formatBuild(status.running_build)}</PanelSectionRow>
+        {status.installed_build > status.running_build && (
+          <>
+            <PanelSectionRow>
+              Update ready: {formatBuild(status.installed_build)}
+            </PanelSectionRow>
+            <PanelSectionRow>
+              <ButtonItem
+                layout="below"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  const r = await applyUpdate();
+                  setUpdate(r);
+                  setBusy(false);
+                  toaster.toast({ title: "Battle.net Helper", body: r.message });
+                  refresh();
+                }}
+              >
+                Apply update now
+              </ButtonItem>
+            </PanelSectionRow>
+          </>
+        )}
         {update && <PanelSectionRow>{update.message}</PanelSectionRow>}
         <PanelSectionRow>
           <ButtonItem
@@ -151,7 +175,7 @@ function Content() {
             Check for update
           </ButtonItem>
         </PanelSectionRow>
-        {update?.update_available && (
+        {update?.update_available && (update.latest ?? 0) > status.installed_build && (
           <PanelSectionRow>
             <ButtonItem
               layout="below"

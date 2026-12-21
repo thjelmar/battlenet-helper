@@ -85,6 +85,7 @@ function FaGamepad (props) {
 
 const checkUpdate = callable("check_update");
 const installUpdate = callable("install_update");
+const applyUpdate = callable("apply_update");
 const getStatus = callable("get_status");
 const launchBattlenet = callable("launch_battlenet");
 const play = callable("play");
@@ -148,13 +149,20 @@ function Content() {
                             } }) })] }), SP_JSX.jsx(DFL.PanelSection, { title: "Games", children: status.games.map((g) => (SP_JSX.jsxs(DFL.PanelSectionRow, { children: [SP_JSX.jsxs(DFL.ButtonItem, { layout: "below", description: `${g.running ? "running" : "not running"}, ${PATCH_TEXT[g.patch]}`, onClick: () => run(() => play(g.product_code)), children: ["Play ", g.name] }), g.product_code !== "wow" && (SP_JSX.jsxs(DFL.ButtonItem, { layout: "below", onClick: async () => {
                                 await removeGame(g.product_code);
                                 refresh();
-                            }, children: ["Remove ", g.name] }))] }, g.product_code))) }), SP_JSX.jsxs(DFL.PanelSection, { title: "Updates", children: [SP_JSX.jsxs(DFL.PanelSectionRow, { children: ["Installed version: ", formatBuild(status.installed_build)] }), update && SP_JSX.jsx(DFL.PanelSectionRow, { children: update.message }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", disabled: busy, onClick: async () => {
+                            }, children: ["Remove ", g.name] }))] }, g.product_code))) }), SP_JSX.jsxs(DFL.PanelSection, { title: "Updates", children: [SP_JSX.jsxs(DFL.PanelSectionRow, { children: ["Running version: ", formatBuild(status.running_build)] }), status.installed_build > status.running_build && (SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsxs(DFL.PanelSectionRow, { children: ["Update ready: ", formatBuild(status.installed_build)] }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", disabled: busy, onClick: async () => {
+                                        setBusy(true);
+                                        const r = await applyUpdate();
+                                        setUpdate(r);
+                                        setBusy(false);
+                                        toaster.toast({ title: "Battle.net Helper", body: r.message });
+                                        refresh();
+                                    }, children: "Apply update now" }) })] })), update && SP_JSX.jsx(DFL.PanelSectionRow, { children: update.message }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", disabled: busy, onClick: async () => {
                                 setBusy(true);
                                 const r = await checkUpdate();
                                 setUpdate(r);
                                 setBusy(false);
                                 toaster.toast({ title: "Battle.net Helper", body: r.message });
-                            }, children: "Check for update" }) }), update?.update_available && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", disabled: busy, onClick: async () => {
+                            }, children: "Check for update" }) }), update?.update_available && (update.latest ?? 0) > status.installed_build && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", disabled: busy, onClick: async () => {
                                 setBusy(true);
                                 const r = await installUpdate();
                                 setUpdate(r);

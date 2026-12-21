@@ -125,7 +125,7 @@ def test_install_says_when_the_update_also_changes_files_it_cannot_replace(tmp_p
 def test_install_has_no_by_hand_note_when_only_python_modules_changed(tmp_path):
     d = make_plugin(tmp_path, 1, main="print('new')", panel="panel")
     r = install(str(d), str(tmp_path / "overlay"), get=fake_get(make_zip(2)), url=LATEST_URL)
-    assert r["ok"] and "by hand" not in r["message"] and "Restart" in r["message"]
+    assert r["ok"] and "by hand" not in r["message"] and "Apply update" in r["message"]
 
 
 def test_install_does_nothing_when_up_to_date(tmp_path):

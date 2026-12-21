@@ -191,7 +191,7 @@ def install(plugin_dir: str, overlay_dir: str, get=_http_get, url: str = LATEST_
         _prune(overlay_dir, {build, previous})
     except Exception as e:
         return _fail(f"Could not install the update: {e}")
-    message = f"Updated to build {build}. Restart Decky Loader (or your Steam Deck) to start using it."
+    message = f"Updated to build {build}. Press Apply update to start using it."
     if changed:
         message += (f" This update also changes {', '.join(changed)}, which can't be updated here. "
                     "Install the ZIP by hand to get those changes.")
