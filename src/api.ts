@@ -4,6 +4,7 @@ export type GameStatus = {
   name: string;
   product_code: string;
   running: boolean;
+  custom: boolean;
   patch: "up_to_date" | "update_needed" | "downloading" | "unknown";
 };
 

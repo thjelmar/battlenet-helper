@@ -241,7 +241,7 @@ def test_get_status_reports_patch_unknown_without_blocking(tmp_path):
     assert st["auto_close"] is True
     assert st["games"][0] == {
         "name": "World of Warcraft", "product_code": "wow",
-        "running": True, "patch": "unknown",
+        "running": True, "patch": "unknown", "custom": False,
     }
     assert svc.play("wow") is None
 
@@ -456,3 +456,12 @@ def test_diagnostics_names_the_build_that_is_running(tmp_path):
     plugin.mkdir()
     (plugin / "version.json").write_text('{"build": 7}')
     assert "running build (code in use now): 7" in diagnostics(str(plugin), str(tmp_path / "o"))
+
+
+def test_only_games_added_by_hand_are_marked_custom(tmp_path):
+    svc, fake = make(tmp_path)
+    fake.detected = [WOWF]
+    assert svc.add_game("My game", "mine", "mine.exe") is None
+    games = {g["product_code"]: g for g in svc.get_status()["games"]}
+    assert games["wowf"]["custom"] is False
+    assert games["mine"]["custom"] is True

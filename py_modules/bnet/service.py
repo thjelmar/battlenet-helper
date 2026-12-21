@@ -137,6 +137,7 @@ class Service:
             s = self._settings()
             shortcut = self._shortcut()
             launcher_running = self._launcher_running()
+            custom_codes = {e.get("product_code") for e in s.custom_games if isinstance(e, dict)}
             return {
                 "launcher_running": launcher_running,
                 "auto_close": s.auto_close_launcher,
@@ -151,6 +152,7 @@ class Service:
                         "product_code": g.product_code,
                         "running": self._game_running(g),
                         "patch": self.deps.patch(g, self.data_dir, launcher_running, game_running=self._game_running(g)),
+                        "custom": g.product_code in custom_codes,
                     }
                     for g in self._games(s)
                 ],

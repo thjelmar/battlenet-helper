@@ -119,7 +119,7 @@ function Content() {
             >
               Play {g.name}
             </ButtonItem>
-            {g.product_code !== "wow" && (
+            {g.custom && (
               <ButtonItem
                 layout="below"
                 onClick={async () => {
