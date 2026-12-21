@@ -56,6 +56,9 @@ function Content() {
   const run = async (action: () => Promise<string | null | void | number>) => {
     const result = await action();
     setMessage(typeof result === "string" ? result : null);
+    if (typeof result === "string") {
+      toaster.toast({ title: "Battle.net Helper", body: result });
+    }
     refresh();
   };
 
