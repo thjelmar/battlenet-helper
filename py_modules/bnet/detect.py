@@ -36,6 +36,12 @@ KNOWN = {
 # WoWF is confirmed on a Deck. The others are the codes Battle.net's log lists for these games
 # (Fen = Diablo IV, WTCG = Hearthstone, WoWC = WoW Classic) and are not yet confirmed.
 EXEC_CODES = {"wowf": "WoWF", "fenris": "Fen", "hs_beta": "WTCG", "wow_classic_anniversary": "WoWC"}
+# Codes to try, in order, if the one above only selects the game (WoWC did for Classic Anniversary).
+ALT_CODES = {
+    "wow_classic_anniversary": ["wow_classic_anniversary", "WoW_wow_classic_anniversary", "WoWClassic"],
+    "fenris": ["fenris"],
+    "hs_beta": ["hs_beta", "hsb"],
+}
 
 
 def _varint(b: bytes, i: int):
@@ -81,7 +87,8 @@ def _make_game(uid: str) -> Game:
     name, procs = KNOWN.get(uid, (default_name, None if is_wow else []))
     if procs is None:
         procs = [f"-uid {uid} "]
-    return Game(name, uid, list(procs), exec_code=EXEC_CODES.get(uid, ""))
+    return Game(name, uid, list(procs), exec_code=EXEC_CODES.get(uid, ""),
+                alt_codes=list(ALT_CODES.get(uid, [])))
 
 
 def parse_product_db(data: bytes) -> list:

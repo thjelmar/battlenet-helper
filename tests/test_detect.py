@@ -122,3 +122,10 @@ def test_wowf_is_sent_to_battlenet_by_its_product_code():
     assert _make_game("hs_beta").launch_code == "WTCG"  # Hearthstone
     assert _make_game("wow_classic_anniversary").launch_code == "WoWC"
     assert _make_game("something_new").launch_code == "something_new"  # unknown: send the uid
+
+
+def test_games_with_unconfirmed_codes_get_alternatives_to_try():
+    from bnet.detect import _make_game
+    g = _make_game("wow_classic_anniversary")
+    assert g.launch_codes[0] == "WoWC" and len(g.launch_codes) > 1
+    assert _make_game("wowf").launch_codes == ["WoWF"]

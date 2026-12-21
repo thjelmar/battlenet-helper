@@ -489,7 +489,7 @@ def test_play_sends_again_once_if_the_game_did_not_start(tmp_path):
     fake.shortcut, fake.recipe, fake.detected = SHORTCUT, RECIPE, [WOWF]
     fake.running.add("Battle.net.exe")
     svc.deps.launched = lambda since: False
-    assert svc.play("wowf") is None
+    assert "did not start" in svc.play("wowf")
     sends = [c for c in fake.started if c == build_forward_command(RECIPE, "wowf")]
     assert len(sends) == 2
 
@@ -501,3 +501,29 @@ def test_play_sends_once_if_the_game_started(tmp_path):
     svc.deps.launched = lambda since: True
     assert svc.play("wowf") is None
     assert len([c for c in fake.started if c == build_forward_command(RECIPE, "wowf")]) == 1
+
+
+def test_play_tries_the_next_code_when_the_first_only_selects_the_game(tmp_path):
+    svc, fake = make(tmp_path, battlenet_launch_command="")
+    fake.shortcut, fake.recipe = SHORTCUT, RECIPE
+    fake.detected = [Game("Classic", "classic_x", ["x.exe"], exec_code="WoWC", alt_codes=["alt_one", "alt_two"])]
+    fake.running.add("Battle.net.exe")
+    tried = []
+
+    def launched(since):
+        return len(fake.started) >= 4  # the third distinct code is the one that works
+
+    svc.deps.launched = launched
+    assert svc.play("classic_x") is None
+    sent = [c[-1] for c in fake.started]
+    assert any("WoWC" in c for c in sent) and any("alt_one" in c for c in sent) and any("alt_two" in c for c in sent)
+    assert not any("alt_three" in c for c in sent)
+
+
+def test_a_game_with_one_code_is_sent_twice_at_most(tmp_path):
+    svc, fake = make(tmp_path, battlenet_launch_command="")
+    fake.shortcut, fake.recipe, fake.detected = SHORTCUT, RECIPE, [WOWF]
+    fake.running.add("Battle.net.exe")
+    svc.deps.launched = lambda since: False
+    assert "did not start" in svc.play("wowf")
+    assert len(fake.started) == 2

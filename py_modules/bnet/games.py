@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .settings import Settings
 
@@ -9,10 +9,16 @@ class Game:
     product_code: str
     process_names: list
     exec_code: str = ""  # what Battle.net calls the game in "--exec=launch <code>", if different
+    alt_codes: list = field(default_factory=list)  # other codes to try if the first only selects the game
 
     @property
     def launch_code(self) -> str:
         return self.exec_code or self.product_code
+
+    @property
+    def launch_codes(self) -> list:
+        codes = [self.launch_code]
+        return codes + [c for c in self.alt_codes if c not in codes]
 
 
 WOW = Game("World of Warcraft", "wow", ["Wow.exe"])

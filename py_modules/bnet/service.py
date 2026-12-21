@@ -200,7 +200,7 @@ class Service:
             return ["steam", f"steam://rungameid/{shortcut['gameid']}"]
         raise launcher.LaunchError(NO_SHORTCUT)
 
-    def _game_command(self, game: Game, s) -> list:
+    def _game_command(self, game: Game, s, code: str = None) -> list:
         """What sends a game to Battle.net: the typed command, else the setup of the running copy."""
         if s.battlenet_launch_command:
             return launcher.game_command(game, s)
@@ -212,7 +212,7 @@ class Service:
             raise launcher.LaunchError(
                 "Could not find the running Battle.net to send the game to. "
                 "Start Battle.net from Steam first, or enter a launch command in Settings.")
-        return recipe_mod.build_forward_command(found, game.launch_code)
+        return recipe_mod.build_forward_command(found, code or game.launch_code)
 
     def launch_battlenet(self) -> "str | None":
         try:
@@ -247,20 +247,35 @@ class Service:
                 return (f"Battle.net did not start within {LAUNCHER_START_TIMEOUT_SECONDS} seconds."
                         f"{self._log_tail()}")
             self._wait_until_ready(since)
+        # The first code is sent twice (a command that arrives too early only selects the game),
+        # then each other code the game has. Stop as soon as Battle.net starts the game.
+        codes = game.launch_codes
+        for code in [codes[0]] + codes:
+            try:
+                cmd = self._game_command(game, s, code)  # after the launch: it copies the running Battle.net
+            except launcher.LaunchError as e:
+                return str(e)
+            sent_at = time.time()
+            err = self._start(cmd)
+            if err:
+                return err
+            for _ in range(GAME_START_CHECK_SECONDS):
+                if self.deps.launched(sent_at) or self._game_running(game):
+                    self._note(f"Battle.net started {game.name} with code '{code}'.")
+                    return None
+                self.deps.sleep(1)
+            self._note(f"Battle.net did not start {game.name} with code '{code}'.")
+        return (f"Battle.net did not start {game.name}. It may need an update, "
+                "or you may have to press Play in Battle.net.")
+
+    def _note(self, text: str) -> None:
+        if not self.log_path:
+            return
         try:
-            cmd = self._game_command(game, s)  # after the launch: it copies the running Battle.net
-        except launcher.LaunchError as e:
-            return str(e)
-        sent_at = time.time()
-        err = self._start(cmd)
-        if err:
-            return err
-        # A command that arrives too early only selects the game. If it didn't start, send it once more.
-        for _ in range(GAME_START_CHECK_SECONDS):
-            if self.deps.launched(sent_at) or self._game_running(game):
-                return None
-            self.deps.sleep(1)
-        return self._start(cmd)
+            with open(self.log_path, "a", encoding="utf-8") as f:
+                f.write(f"=== {time.strftime('%Y-%m-%d %H:%M:%S')} plugin: {text}\n")
+        except OSError:
+            pass
 
     def _wait_until_ready(self, since: float) -> None:
         for _ in range(LAUNCHER_READY_TIMEOUT_SECONDS):
