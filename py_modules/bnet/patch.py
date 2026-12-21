@@ -8,6 +8,7 @@ Blizzard has no public API, so this reads two things inside the Proton prefix:
   client only writes this while it runs, so it's trusted only while Battle.net is running.
 Anything else is "unknown". Nothing here raises.
 """
+import calendar
 import glob
 import os
 import re
@@ -29,7 +30,8 @@ READ_BYTES = 300_000
 _START = re.compile(r"(?:Queue operation - |replaced by )(OP_[A-Z_]+) for '([^']+)'")
 _DONE = re.compile(r"(OP_[A-Z_]+) for '([^']+)' completed")
 _STATE = re.compile(r"InstallState \(([^)]+)\): currentOperation=(\w+)")
-_PROGRESS = re.compile(r"InstallState \(([^)]+)\):[^\n]*?\bprogress=([\d.]+)")
+_PROGRESS = re.compile(r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)[^\n]*?InstallState \(([^)]+)\):[^\n]*?\bprogress=([\d.]+)")
+_STAMP = re.compile(r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)")
 
 _agent_dirs: dict = {}
 
@@ -53,8 +55,13 @@ def _read(path: str) -> str:
     return (data or b"").decode("utf-8", errors="replace")
 
 
+def _epoch(stamp: str) -> float:
+    """Seconds since 1970 for a log time such as '2026-12-21 18:26:49' (the logs use UTC)."""
+    return calendar.timegm(time.strptime(stamp, "%Y-%m-%d %H:%M:%S"))
+
+
 def _active_operations(data_dir: str, now: float) -> dict:
-    """uid -> operation for every game operation that started and hasn't completed."""
+    """uid -> (operation, start time) for every game operation that started and hasn't completed."""
     agent = _agent_dir(data_dir)
     if not agent:
         return {}
@@ -72,7 +79,8 @@ def _active_operations(data_dir: str, now: float) -> dict:
             continue
         start = _START.search(line)
         if start and start.group(1) not in IGNORED_OPS and start.group(2) not in NOT_GAMES:
-            active[start.group(2)] = start.group(1)
+            stamp = _STAMP.search(line)
+            active[start.group(2)] = (start.group(1), _epoch(stamp.group(1)) if stamp else 0.0)
     return active
 
 
@@ -89,31 +97,44 @@ def _client_state(data_dir: str, uid: str):
     return state
 
 
-def _download_finished(data_dir: str, uid: str) -> bool:
-    """True if the client's newest progress line for this game says the download is complete.
-    The Agent's log never marks a big game update as finished, but the client's does."""
-    paths = [p for p in sample._client_log_paths([data_dir])
-             if os.path.basename(p).startswith("battle.net-")]
-    if not paths:
-        return False
-    progress = None
-    for uid_found, value in _PROGRESS.findall(_read(paths[0])):
-        if uid_found == uid:
+def _download_finished_at(data_dir: str, uid: str):
+    """When the client last logged this game's download as complete (progress 1), or None if its
+    newest progress line says it is still going. The Agent's log never marks a big game update
+    as finished, but the client's does."""
+    newest = None
+    for path in sample._client_log_paths([data_dir]):
+        if not os.path.basename(path).startswith("battle.net-"):
+            continue
+        for stamp, uid_found, value in _PROGRESS.findall(_read(path)):
+            if uid_found != uid:
+                continue
             try:
-                progress = float(value)
+                when, progress = _epoch(stamp), float(value)
             except ValueError:
-                pass
-    return progress is not None and progress >= 1.0
+                continue
+            if newest is None or when >= newest[0]:
+                newest = (when, progress)
+    return newest[0] if newest and newest[1] >= 1.0 else None
+
+
+def _downloading(data_dir: str, now: float) -> dict:
+    """uid -> operation for downloads that are really still going."""
+    out = {}
+    for uid, (op, started) in _active_operations(data_dir, now).items():
+        finished = _download_finished_at(data_dir, uid)
+        if finished is None or finished < started:
+            out[uid] = op
+    return out
 
 
 def patch_state(game: Game, data_dir: str, launcher_running: bool = False, now: float = None,
                 game_running: bool = False) -> str:
     try:
         now = time.time() if now is None else now
+        if game.product_code in _downloading(data_dir, now):
+            return DOWNLOADING
         if game.product_code in _active_operations(data_dir, now):
-            if not (launcher_running and _download_finished(data_dir, game.product_code)):
-                return DOWNLOADING
-            return UP_TO_DATE
+            return UP_TO_DATE  # the Agent never logged a finish, but the client says it is complete
         if launcher_running and not game_running:
             state = _client_state(data_dir, game.product_code)
             if state == "UpToDate":
@@ -130,6 +151,6 @@ def patch_state(game: Game, data_dir: str, launcher_running: bool = False, now: 
 
 def is_downloading(data_dir: str, now: float = None) -> bool:
     try:
-        return bool(_active_operations(data_dir, time.time() if now is None else now))
+        return bool(_downloading(data_dir, time.time() if now is None else now))
     except Exception:
         return False

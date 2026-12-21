@@ -144,5 +144,19 @@ def test_up_to_date_when_the_client_says_the_download_finished_even_if_the_agent
 
 
 def test_a_newer_download_after_a_finished_one_counts_as_downloading(tmp_path):
-    data = make_data(tmp_path, UNFINISHED, [FINISHED, RUNNING])
+    again = RUNNING.replace("2026-12-21 16:34:30", "2026-12-21 16:50:00")
+    data = make_data(tmp_path, UNFINISHED, [FINISHED, again])
     assert patch_state(WOWF, data, True, now=NOW) == "downloading"
+
+
+def test_finished_download_counts_even_after_battlenet_is_closed(tmp_path):
+    data = make_data(tmp_path, UNFINISHED, [RUNNING, FINISHED])
+    assert patch_state(WOWF, data, False, now=NOW) == "up_to_date"
+    assert is_downloading(data, now=NOW) is False
+
+
+def test_a_finished_line_from_before_the_download_started_does_not_count(tmp_path):
+    older = FINISHED.replace("2026-12-21 16:38:41", "2026-12-21 15:00:00")
+    data = make_data(tmp_path, UNFINISHED, [older])
+    assert patch_state(WOWF, data, False, now=NOW) == "downloading"
+    assert is_downloading(data, now=NOW) is True
