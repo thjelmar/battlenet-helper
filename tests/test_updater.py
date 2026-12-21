@@ -129,3 +129,12 @@ def test_install_explains_when_the_folder_is_read_only(tmp_path):
     r = install(str(d), get=fake_get(make_zip(2)), url=LATEST_URL, writable=lambda p: False)
     assert not r["ok"] and "install the new zip by hand" in r["message"].lower()
     assert (d / "main.py").read_text() == "print('old')"
+
+
+def test_ca_file_picks_the_first_bundle_that_exists(tmp_path):
+    from bnet.updater import ca_file
+    a = tmp_path / "a.pem"
+    b = tmp_path / "b.pem"
+    b.write_text("x")
+    assert ca_file([str(a), str(b)]) == str(b)
+    assert ca_file([str(a)]) is None

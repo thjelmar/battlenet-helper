@@ -10,6 +10,7 @@ import hashlib
 import io
 import json
 import os
+import ssl
 import urllib.request
 import zipfile
 
@@ -20,10 +21,26 @@ REQUIRED = ("main.py", "plugin.json", "version.json")
 MAX_BYTES = 20_000_000
 
 
+# Where Linux systems keep their trusted certificates. Decky's own Python
+# doesn't know these places, so it fails with CERTIFICATE_VERIFY_FAILED.
+CA_BUNDLES = [
+    "/etc/ssl/certs/ca-certificates.crt",
+    "/etc/ca-certificates/extracted/tls-ca-bundle.pem",
+    "/etc/pki/tls/certs/ca-bundle.crt",
+    "/etc/ssl/cert.pem",
+]
+
+
+def ca_file(candidates=CA_BUNDLES):
+    return next((p for p in candidates if os.path.isfile(p)), None)
+
+
 def _http_get(url: str, timeout: int = 20) -> bytes:
     if not url.startswith("https://"):
         raise ValueError("only https downloads are allowed")
-    with urllib.request.urlopen(url, timeout=timeout) as r:
+    # Always verifies the server's certificate; only the list of trusted ones changes.
+    context = ssl.create_default_context(cafile=ca_file())
+    with urllib.request.urlopen(url, timeout=timeout, context=context) as r:
         return r.read(MAX_BYTES + 1)
 
 
