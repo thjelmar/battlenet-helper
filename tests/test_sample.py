@@ -49,6 +49,19 @@ def test_zip_has_expected_files_and_no_config(tmp_path):
         assert "Wow.exe" in procs_txt and "bash" not in procs_txt
 
 
+def test_extra_files_are_included_and_missing_ones_skipped(tmp_path):
+    make_prefix(tmp_path / "compatdata")
+    log = tmp_path / "launch.log"
+    log.write_text("hello log")
+    out = tmp_path / "o.zip"
+    result = collect_sample([str(tmp_path / "compatdata")], str(out), str(tmp_path),
+                            extra_files={"launch.log": str(log), "gone.log": str(tmp_path / "gone")})
+    assert result["ok"]
+    with zipfile.ZipFile(out) as z:
+        assert z.read("bnet-sample/launch.log") == b"hello log"
+        assert "bnet-sample/gone.log" not in z.namelist()
+
+
 def test_no_product_db_returns_clear_message(tmp_path):
     result = collect_sample([str(tmp_path)], str(tmp_path / "o.zip"), str(tmp_path))
     assert result["ok"] is False

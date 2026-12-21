@@ -54,7 +54,18 @@ def _file_list(folder: str) -> str:
     return "\n".join(sorted(lines)) + "\n"
 
 
-def collect_sample(roots: list, out_zip: str, proc_root: str = "/proc") -> dict:
+def _tail(path: str, max_bytes: int = 200_000):
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - max_bytes))
+            return f.read()
+    except OSError:
+        return None
+
+
+def collect_sample(roots: list, out_zip: str, proc_root: str = "/proc", extra_files=None) -> dict:
+    """extra_files maps a name inside the zip to a file path; missing files are skipped."""
     dbs = find_product_dbs(roots)
     if not dbs:
         return {"ok": False, "path": None,
@@ -67,6 +78,10 @@ def collect_sample(roots: list, out_zip: str, proc_root: str = "/proc") -> dict:
                 z.writestr(f"{folder}/agent-files.txt", _file_list(os.path.dirname(db)))
             cmds = procs.matching_cmdlines(PROCESS_PATTERNS, proc_root)
             z.writestr(f"{TOP}/processes.txt", "\n".join(cmds) + "\n")
+            for name, path in (extra_files or {}).items():
+                data = _tail(path)
+                if data is not None:
+                    z.writestr(f"{TOP}/{name}", data)
     except OSError as e:
         return {"ok": False, "path": None, "message": f"Could not write the sample: {e}"}
     return {"ok": True, "path": out_zip, "message": f"Saved {out_zip}"}

@@ -5,11 +5,20 @@ from bnet.service import Deps, Service
 from bnet.settings import Settings, load_settings, save_settings
 
 
+class Handle:
+    def __init__(self, code):
+        self.code = code
+
+    def poll(self):
+        return self.code
+
+
 class Fake:
     """Fake system: `running` holds process names that are 'running'."""
 
     def __init__(self, patch="unknown", downloading=False):
         self.running = set()
+        self.exit_code = None  # what a just-started process reports
         self.started = []
         self.closed = []
         self.patch = patch
@@ -20,7 +29,7 @@ class Fake:
     def deps(self):
         return Deps(
             pids=lambda names: [1] if any(n in self.running for n in names) else [],
-            start=lambda cmd: self.started.append(cmd),
+            start=self._start,
             close=self._close,
             patch=lambda game, d: self.patch,
             downloading=lambda d: self.downloading,
@@ -28,6 +37,10 @@ class Fake:
             detect=lambda: list(self.detected),
             suggest=lambda: self.suggested,
         )
+
+    def _start(self, cmd):
+        self.started.append(cmd)
+        return Handle(self.exit_code)
 
     def _close(self, game_names):
         self.closed.append(list(game_names))
@@ -41,7 +54,34 @@ def make(tmp_path, fake=None, **settings):
     base = dict(battlenet_launch_command="/opt/bnet.sh")
     base.update(settings)
     save_settings(path, Settings(**base))
-    return Service(path, str(tmp_path), fake.deps()), fake
+    return Service(path, str(tmp_path), fake.deps(), log_path=str(tmp_path / "launch.log")), fake
+
+
+def test_launch_reports_early_failure_with_log_tail(tmp_path):
+    svc, fake = make(tmp_path)
+    (tmp_path / "launch.log").write_text("=== cmd\nline one\nwine: bad prefix\n")
+    fake.exit_code = 1
+    err = svc.launch_battlenet()
+    assert "exited" in err and "code 1" in err
+    assert "wine: bad prefix" in err
+
+
+def test_launch_ok_when_process_is_still_running(tmp_path):
+    svc, fake = make(tmp_path)
+    fake.exit_code = None
+    assert svc.launch_battlenet() is None
+
+
+def test_quick_clean_exit_is_not_an_error(tmp_path):
+    svc, fake = make(tmp_path)
+    fake.exit_code = 0
+    assert svc.launch_battlenet() is None
+
+
+def test_early_failure_without_a_log_still_gives_a_message(tmp_path):
+    svc, fake = make(tmp_path)
+    fake.exit_code = 2
+    assert "code 2" in svc.launch_battlenet()
 
 
 def test_play_starts_battlenet_then_game(tmp_path):

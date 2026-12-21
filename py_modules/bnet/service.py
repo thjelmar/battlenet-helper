@@ -10,6 +10,18 @@ from .games import Game, all_games
 from .settings import load_settings, save_settings
 
 LAUNCHER_START_WAIT_SECONDS = 5
+EARLY_EXIT_WAIT_SECONDS = 3
+
+
+def make_deps(log_path: str) -> "Deps":
+    """The real dependencies, with program output and the sample both using log_path."""
+    home = os.path.expanduser("~")
+    return Deps(
+        start=lambda cmd: launcher.start(cmd, log_path=log_path),
+        collect=lambda: sample.collect_sample(
+            sample.default_roots(home), os.path.join(home, "bnet-sample.zip"),
+            extra_files={"launch.log": log_path}),
+    )
 
 
 def _default_pids(names):
@@ -60,10 +72,11 @@ class Deps:
 class Service:
     """Back end logic. Every public method returns plain data and never raises."""
 
-    def __init__(self, settings_path: str, data_dir: str, deps: Deps = None):
+    def __init__(self, settings_path: str, data_dir: str, deps: Deps = None, log_path: str = None):
         self.settings_path = settings_path
         self.data_dir = data_dir
         self.deps = deps or Deps()
+        self.log_path = log_path
         self._handled: set = set()  # games whose launcher close was already dealt with
 
     def _settings(self):
@@ -116,10 +129,24 @@ class Service:
 
     def _start(self, cmd) -> "str | None":
         try:
-            self.deps.start(cmd)
-            return None
+            handle = self.deps.start(cmd)
         except OSError as e:
             return f"Could not start {cmd[0]}: {e}"
+        self.deps.sleep(EARLY_EXIT_WAIT_SECONDS)
+        code = handle.poll() if hasattr(handle, "poll") else None
+        if code is not None and code != 0:
+            return f"{os.path.basename(cmd[0])} exited right away (code {code}).{self._log_tail()}"
+        return None
+
+    def _log_tail(self, lines: int = 4) -> str:
+        if not self.log_path:
+            return ""
+        try:
+            with open(self.log_path, encoding="utf-8", errors="replace") as f:
+                last = [ln.strip() for ln in f.read().splitlines() if ln.strip()][-lines:]
+        except OSError:
+            return ""
+        return (" Last output: " + " | ".join(last)) if last else ""
 
     def launch_battlenet(self) -> "str | None":
         try:

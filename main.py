@@ -3,7 +3,7 @@ import os
 
 import decky  # provided by Decky Loader on the Deck
 
-from bnet.service import Service
+from bnet.service import Service, make_deps
 
 WATCH_INTERVAL_SECONDS = 5
 
@@ -17,7 +17,8 @@ class Plugin:
         data_dir = os.path.expanduser(
             "~/.local/share/Steam/steamapps/compatdata"
         )  # refined once patch status is built (Task 4 follow-up)
-        self.service = Service(settings_path, data_dir)
+        log_path = os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "launch.log")
+        self.service = Service(settings_path, data_dir, make_deps(log_path), log_path=log_path)
         self.watcher = asyncio.create_task(self._watch())
         decky.logger.info("Battle.net Helper started")
 
