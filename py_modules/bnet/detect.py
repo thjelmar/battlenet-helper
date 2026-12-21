@@ -25,6 +25,8 @@ KNOWN = {
     "wow_classic": ("WoW Classic", None),
     "wow_classic_era": ("WoW Classic Era", None),
     "wow_classic_anniversary": ("WoW Classic Anniversary", None),
+    # "wowf" is inferred from a third-party Lutris installer (launch WoWF); confirm on the Deck
+    "wowf": ("World of Warcraft: Forever", None),
     "d3": ("Diablo III", ["Diablo III64.exe"]),
     "s2": ("StarCraft II", ["SC2_x64.exe"]),
     "pro": ("Overwatch", ["Overwatch.exe"]),

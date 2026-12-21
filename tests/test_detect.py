@@ -59,6 +59,11 @@ def test_wow_family_is_matched_by_uid_argument():
     assert games["wowf"].process_names == ["-uid wowf "]
 
 
+def test_wowf_is_named_world_of_warcraft_forever():
+    games = {g.product_code: g for g in parse_product_db(SAMPLE)}
+    assert games["wowf"].name == "World of Warcraft: Forever"
+
+
 def test_unknown_uid_uses_uid_as_name_and_no_process_names():
     g = parse_product_db(build_db(product("zzz", "zzz", "C:/x")))[0]
     assert g.name == "zzz" and g.process_names == []

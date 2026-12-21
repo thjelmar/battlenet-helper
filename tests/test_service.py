@@ -214,7 +214,7 @@ def test_save_sample_never_raises(tmp_path):
     assert "disk full" in svc.save_sample()
 
 
-WOWF = Game("WoW (wowf)", "wowf", ["-uid wowf "])
+WOWF = Game("World of Warcraft: Forever", "wowf", ["-uid wowf "])
 D4 = Game("Diablo IV", "fenris", ["Diablo IV.exe"])
 
 
