@@ -103,23 +103,34 @@ def test_check_reports_a_network_failure_without_raising(tmp_path):
 
 
 def test_install_saves_python_files_to_the_overlay_and_leaves_the_plugin_folder_alone(tmp_path):
-    d = make_plugin(tmp_path, 1)
+    d = make_plugin(tmp_path, 1, main="print('new')")
     overlay = tmp_path / "overlay"
     r = install(str(d), str(overlay), get=fake_get(make_zip(2)), url=LATEST_URL)
     assert r["ok"], r
     assert (overlay / "2" / "py_modules" / "bnet" / "service.py").read_text() == "x = 2"
     assert (overlay / "2" / ".ok").exists()
     assert json.loads((overlay / "current.json").read_text()) == {"build": 2}
-    assert (d / "main.py").read_text() == "print('old')"
+    assert (d / "main.py").read_text() == "print('new')"  # untouched
     assert installed_build(str(d)) == 1
     assert not list(overlay.glob("staging-*"))
     assert effective_build(str(d), str(overlay)) == 2
 
 
-def test_install_says_when_the_update_also_changes_files_it_cannot_replace(tmp_path):
+def test_install_refuses_an_update_that_changes_files_it_cannot_replace(tmp_path):
     d = make_plugin(tmp_path, 1)  # main.py differs from the update's
-    r = install(str(d), str(tmp_path / "overlay"), get=fake_get(make_zip(2)), url=LATEST_URL)
-    assert r["ok"] and "by hand" in r["message"] and "main.py" in r["message"]
+    overlay = tmp_path / "overlay"
+    r = install(str(d), str(overlay), get=fake_get(make_zip(2)), url=LATEST_URL)
+    assert not r["ok"] and "by hand" in r["message"] and "main.py" in r["message"]
+    assert not (overlay / "current.json").exists() and not (overlay / "2").exists()
+
+
+def test_install_refuses_when_the_loader_file_would_change(tmp_path):
+    d = make_plugin(tmp_path, 1, main="print('new')")
+    (d / "py_modules").mkdir()
+    (d / "py_modules" / "bnet_boot.py").write_text("old loader")
+    zip_bytes = make_zip(2, extra={f"{FOLDER}/py_modules/bnet_boot.py": "new loader"})
+    r = install(str(d), str(tmp_path / "overlay"), get=fake_get(zip_bytes), url=LATEST_URL)
+    assert not r["ok"] and "bnet_boot.py" in r["message"]
 
 
 def test_install_has_no_by_hand_note_when_only_python_modules_changed(tmp_path):
@@ -177,7 +188,7 @@ def test_install_explains_when_it_cannot_save_anywhere(tmp_path):
 
 
 def test_install_removes_builds_older_than_the_previous_one(tmp_path):
-    d = make_plugin(tmp_path, 1)
+    d = make_plugin(tmp_path, 1, main="print('new')")
     overlay = make_overlay_dir(tmp_path, 1, 2, current=2)
     r = install(str(d), str(overlay), get=fake_get(make_zip(3), build=3), url=LATEST_URL)
     assert r["ok"], r

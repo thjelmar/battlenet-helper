@@ -4,8 +4,10 @@ The plugin downloads only from ALLOWED_PREFIX (this project's GitHub repo),
 checks the download against a SHA-256 checksum and accepts only files inside the
 "Battle.net Helper" folder. Decky's plugin folder belongs to root, so the new
 Python code is saved in an "overlay" folder instead (see bnet_boot.py) and is
-used after the next restart. Files outside py_modules (main.py, the panel) can't
-be updated this way, and the message says so when an update changes them.
+used once the plugin reloads it (main.py's apply_update). Files Decky loads from its
+own folder (main.py, the panel, bnet_boot.py) can't be replaced this way, and new
+Python code may depend on them, so an update that changes any of them is refused
+and has to be installed by hand.
 Nothing here raises: problems come back as {"ok": False, "message": ...}.
 """
 import hashlib
@@ -23,7 +25,9 @@ ALLOWED_PREFIX = "https://raw.githubusercontent.com/thjelmar/battlenet-helper/ma
 LATEST_URL = ALLOWED_PREFIX + "release/latest.json"
 FOLDER = "Battle.net Helper"
 REQUIRED = ("main.py", "plugin.json", "version.json")
-OUTSIDE_FILES = ("main.py", "plugin.json", "dist/index.js")
+# Files a saved update can't replace: Decky loads them from its own folder. New Python code may
+# depend on them, so an update that changes any of them has to be installed by hand.
+OUTSIDE_FILES = ("main.py", "plugin.json", "dist/index.js", "py_modules/bnet_boot.py")
 MAX_BYTES = 20_000_000
 
 
@@ -187,12 +191,12 @@ def install(plugin_dir: str, overlay_dir: str, get=_http_get, url: str = LATEST_
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             names = _checked_names(z, build)
             changed = _changed_outside_overlay(z, plugin_dir)
+            if changed:
+                return _fail(f"This update changes {', '.join(changed)}, which a panel update can't "
+                             "replace. Install the new ZIP by hand (Decky settings, Developer, "
+                             "Install Plugin from ZIP).")
             _save_overlay(z, names, overlay_dir, build)
         _prune(overlay_dir, {build, previous})
     except Exception as e:
         return _fail(f"Could not install the update: {e}")
-    message = f"Updated to build {build}. Press Apply update to start using it."
-    if changed:
-        message += (f" This update also changes {', '.join(changed)}, which can't be updated here. "
-                    "Install the ZIP by hand to get those changes.")
-    return {"ok": True, "message": message}
+    return {"ok": True, "message": f"Updated to build {build}. Press Apply update to start using it."}
