@@ -66,7 +66,7 @@ def _tail(path: str, max_bytes: int = 200_000):
         return None
 
 
-LOG_KEYWORDS = ("exec", "launch", "command line", "commandline", "argv", "argument", "wowf")
+LOG_KEYWORDS = ("exec", "launch", "installstate", "command line", "commandline", "argv", "argument", "wowf")
 MAX_LOG_LINES = 400
 MAX_LINE_CHARS = 300
 

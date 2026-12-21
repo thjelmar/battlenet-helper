@@ -133,8 +133,9 @@ class Service:
         try:
             s = self._settings()
             shortcut = self._shortcut()
+            launcher_running = self._launcher_running()
             return {
-                "launcher_running": self._launcher_running(),
+                "launcher_running": launcher_running,
                 "auto_close": s.auto_close_launcher,
                 "launch_command": s.battlenet_launch_command,
                 "installed_build": updater.effective_build(self.plugin_dir, self.overlay_dir),
@@ -145,7 +146,7 @@ class Service:
                         "name": g.name,
                         "product_code": g.product_code,
                         "running": self._game_running(g),
-                        "patch": self.deps.patch(g, self.data_dir),
+                        "patch": self.deps.patch(g, self.data_dir, launcher_running),
                     }
                     for g in self._games(s)
                 ],
