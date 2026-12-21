@@ -38,13 +38,17 @@ class Plugin:
         return self.service.launch_battlenet()
 
     async def play(self, product_code: str):
-        return self.service.play(product_code)
+        # play() waits for the launcher to start, so keep it off the event loop
+        return await asyncio.to_thread(self.service.play, product_code)
 
     async def close_launcher(self) -> int:
         return self.service.close_launcher()
 
     async def set_auto_close(self, value: bool) -> None:
         self.service.set_auto_close(value)
+
+    async def set_launch_command(self, command: str) -> None:
+        self.service.set_launch_command(command)
 
     async def add_game(self, name: str, product_code: str, process_name: str):
         return self.service.add_game(name, product_code, process_name)

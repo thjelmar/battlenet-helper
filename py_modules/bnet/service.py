@@ -52,6 +52,7 @@ class Service:
             return {
                 "launcher_running": self._launcher_running(),
                 "auto_close": s.auto_close_launcher,
+                "launch_command": s.battlenet_launch_command,
                 "games": [
                     {
                         "name": g.name,
@@ -64,7 +65,8 @@ class Service:
                 "error": None,
             }
         except Exception as e:  # status must never crash the panel
-            return {"launcher_running": False, "auto_close": True, "games": [], "error": str(e)}
+            return {"launcher_running": False, "auto_close": True, "launch_command": "",
+                    "games": [], "error": str(e)}
 
     def _start(self, cmd) -> "str | None":
         try:
@@ -107,6 +109,11 @@ class Service:
     def set_auto_close(self, value: bool) -> None:
         s = self._settings()
         s.auto_close_launcher = bool(value)
+        save_settings(self.settings_path, s)
+
+    def set_launch_command(self, command: str) -> None:
+        s = self._settings()
+        s.battlenet_launch_command = command.strip()
         save_settings(self.settings_path, s)
 
     def add_game(self, name: str, product_code: str, process_name: str) -> "str | None":

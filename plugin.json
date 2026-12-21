@@ -1,0 +1,11 @@
+{
+  "name": "Battle.net Helper",
+  "author": "owner",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": ["battle.net", "wow", "launcher"],
+    "description": "Launch Battle.net games from Quick Access and close the launcher once the game starts.",
+    "image": ""
+  }
+}

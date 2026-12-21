@@ -184,6 +184,14 @@ def test_remove_game(tmp_path):
     assert [g["product_code"] for g in svc.get_status()["games"]] == ["wow"]
 
 
+def test_set_launch_command_persists_and_shows_in_status(tmp_path):
+    svc, fake = make(tmp_path, battlenet_launch_command="")
+    assert svc.get_status()["launch_command"] == ""
+    svc.set_launch_command("  /opt/new.sh --x  ")
+    assert svc.get_status()["launch_command"] == "/opt/new.sh --x"
+    assert svc.play("wow") is None
+
+
 def test_close_launcher_returns_count(tmp_path):
     svc, fake = make(tmp_path)
     assert svc.close_launcher() == 1
