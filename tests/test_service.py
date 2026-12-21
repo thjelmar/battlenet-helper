@@ -115,7 +115,7 @@ def test_play_gives_up_if_the_launcher_never_appears(tmp_path):
     fake.detected = [WOWF]
     err = svc.play("wowf")
     assert "did not start" in err
-    assert len(fake.started) == 1
+    assert len(fake.started) == 2  # the hidden start, then the normal one
 
 
 def test_launch_ok_when_process_is_still_running(tmp_path):
@@ -527,3 +527,36 @@ def test_a_game_with_one_code_is_sent_twice_at_most(tmp_path):
     svc.deps.launched = lambda since: False
     assert "did not start" in svc.play("wowf")
     assert len(fake.started) == 2
+
+
+def test_play_starts_battlenet_hidden_and_the_panel_button_starts_it_normally(tmp_path):
+    svc, fake = make(tmp_path, battlenet_launch_command="")
+    fake.shortcut, fake.recipe, fake.detected = SHORTCUT, RECIPE, [WOWF]
+    fake.launched_after_start = True
+    svc.deps.launched = lambda since: True
+
+    def sleep(seconds):
+        fake.running.add("Battle.net.exe")
+
+    svc.deps.sleep = sleep
+    assert svc.play("wowf") is None
+    assert fake.started[0] == ["steam", "steam://rungameid/11033776712943927296//--autostarted/"]
+    fake.running.discard("Battle.net.exe")
+    fake.started.clear()
+    assert svc.launch_battlenet() is None
+    assert fake.started == [["steam", "steam://rungameid/11033776712943927296"]]
+
+
+def test_play_starts_battlenet_normally_if_the_hidden_start_does_not_come_up(tmp_path):
+    svc, fake = make(tmp_path, battlenet_launch_command="")
+    fake.shortcut, fake.recipe, fake.detected = SHORTCUT, RECIPE, [WOWF]
+    svc.deps.launched = lambda since: True
+
+    def sleep(seconds):
+        if len(fake.started) >= 2:  # only the plain start brings Battle.net up
+            fake.running.add("Battle.net.exe")
+
+    svc.deps.sleep = sleep
+    assert svc.play("wowf") is None
+    assert fake.started[0][1].endswith("//--autostarted/")
+    assert fake.started[1] == ["steam", "steam://rungameid/11033776712943927296"]
