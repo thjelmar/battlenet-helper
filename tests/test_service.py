@@ -448,3 +448,11 @@ def test_status_reports_the_running_build_separately_from_the_saved_one(tmp_path
     bnet_boot._active_build = 0
     st = svc.get_status()
     assert st["running_build"] == 10 and st["installed_build"] == 10
+
+
+def test_diagnostics_names_the_build_that_is_running(tmp_path):
+    from bnet.service import diagnostics
+    plugin = tmp_path / "plugin"
+    plugin.mkdir()
+    (plugin / "version.json").write_text('{"build": 7}')
+    assert "running build (code in use now): 7" in diagnostics(str(plugin), str(tmp_path / "o"))

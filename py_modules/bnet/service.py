@@ -22,7 +22,8 @@ def diagnostics(plugin_dir: str, overlay_dir: str = "") -> str:
     """Facts that decide whether the plugin can update itself."""
     lines = [f"plugin_dir: {plugin_dir}", f"installed_build: {updater.installed_build(plugin_dir)}",
              f"overlay_dir: {overlay_dir}",
-             f"build in use (installed or saved update): {updater.effective_build(plugin_dir, overlay_dir)}"]
+             f"build in use (installed or saved update): {updater.effective_build(plugin_dir, overlay_dir)}",
+             f"running build (code in use now): {bnet_boot.running_build(plugin_dir)}"]
     try:
         lines.append(f"running as uid: {os.getuid()}")
         lines.append(f"plugin folder owner uid: {os.stat(plugin_dir).st_uid}")
