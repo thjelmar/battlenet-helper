@@ -123,8 +123,15 @@ function Content() {
 
       <PanelSection title="Settings">
         <PanelSectionRow>
+          {status.launch_command
+            ? "Using your launch command."
+            : status.suggested_command
+              ? "Launch command: automatic (found your Battle.net install)."
+              : "Launch command: none found. Enter one below."}
+        </PanelSectionRow>
+        <PanelSectionRow>
           <TextField
-            label="Battle.net launch command"
+            label="Launch command (leave empty for automatic)"
             value={command}
             onChange={(e) => setCommand(e.target.value)}
           />

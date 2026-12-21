@@ -24,8 +24,9 @@ def _custom_game(entry) -> "Game | None":
     return Game(name, code, [proc])
 
 
-def all_games(s: Settings) -> list:
-    games = [WOW]
+def all_games(s: Settings, detected=None) -> list:
+    """Detected games, or the built-in WoW entry when detection found nothing."""
+    games = list(detected) if detected else [WOW]
     for entry in s.custom_games:
         g = _custom_game(entry)
         if g and all(g.product_code != x.product_code for x in games):

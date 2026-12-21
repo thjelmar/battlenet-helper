@@ -31,19 +31,24 @@ Helper**, then the **menu** button, then **Uninstall**), and install the new ZIP
 
 ## First-time setup
 
-1. In **Settings** in the panel, enter the command that starts Battle.net, then
-   select **Save launch command**. The right command depends on how you
-   installed Battle.net on the Deck. Test candidates in a terminal first. The
-   command must start Battle.net and accept `--exec="launch wow"` to start WoW.
-2. Select **Play World of Warcraft**.
+The plugin finds your Battle.net install and installed games by itself. It
+reads the install made by NonSteamLaunchers or a similar tool, and uses
+Proton Experimental to start Battle.net.
+
+1. Open Quick Access, then **Battle.net Helper**.
+2. In **Settings**, the panel says whether the launch command is automatic.
+   If it says none was found, enter a command that starts Battle.net and
+   accepts `--exec="launch wowf"`, then select **Save launch command**.
+3. Under **Games**, select **Play** next to the game you want.
 
 ## Known limits
 
 - Patch status always shows "unknown" for now. Battle.net has no public way to
-  read it, and this plugin needs a sample from a real Deck to find one.
-- Only World of Warcraft is built in. Other games are added by hand
-  (name, Battle.net product code, program name) until automatic detection is
-  added.
+  read it, and this plugin needs more data from a real Deck to find one.
+- Game detection works from Battle.net's own install list. The program names
+  for Diablo IV and Hearthstone are best guesses until tested on a Deck.
+- The "close launcher" feature only closes a process named `Battle.net.exe`.
+  It needs testing on a Deck while the Battle.net window is open.
 - Not yet tested on a Steam Deck.
 
 ## Develop

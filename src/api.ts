@@ -11,6 +11,7 @@ export type Status = {
   launcher_running: boolean;
   auto_close: boolean;
   launch_command: string;
+  suggested_command: string;
   games: GameStatus[];
   error: string | null;
 };

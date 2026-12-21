@@ -4,7 +4,7 @@ from typing import Callable
 
 import os
 
-from . import launcher, procs, sample
+from . import detect, launcher, procs, sample
 from . import patch as patch_mod
 from .games import Game, all_games
 from .settings import load_settings, save_settings
@@ -25,6 +25,25 @@ def _default_collect():
     return sample.collect_sample(sample.default_roots(home), os.path.join(home, "bnet-sample.zip"))
 
 
+_detector = None
+
+
+def _get_detector() -> detect.Detector:
+    global _detector
+    if _detector is None:
+        _detector = detect.Detector()
+    return _detector
+
+
+def _default_detect():
+    return _get_detector().games()
+
+
+def _default_suggest():
+    _get_detector().games()  # makes sure the product.db location is known
+    return detect.suggest_command(_get_detector().db_path)
+
+
 @dataclass
 class Deps:
     pids: Callable = _default_pids
@@ -34,6 +53,8 @@ class Deps:
     downloading: Callable = patch_mod.is_downloading
     sleep: Callable = time.sleep
     collect: Callable = _default_collect
+    detect: Callable = _default_detect
+    suggest: Callable = _default_suggest
 
 
 class Service:
@@ -48,6 +69,22 @@ class Service:
     def _settings(self):
         return load_settings(self.settings_path)
 
+    def _games(self, s) -> list:
+        try:
+            detected = self.deps.detect()
+        except Exception:
+            detected = []
+        return all_games(s, detected)
+
+    def _with_command(self, s):
+        """Settings where an empty launch command is replaced by the suggested one."""
+        if not s.battlenet_launch_command:
+            try:
+                s.battlenet_launch_command = self.deps.suggest() or ""
+            except Exception:
+                pass
+        return s
+
     def _launcher_running(self) -> bool:
         return bool(self.deps.pids(procs.LAUNCHER_NAMES))
 
@@ -61,6 +98,7 @@ class Service:
                 "launcher_running": self._launcher_running(),
                 "auto_close": s.auto_close_launcher,
                 "launch_command": s.battlenet_launch_command,
+                "suggested_command": self.deps.suggest() or "",
                 "games": [
                     {
                         "name": g.name,
@@ -68,13 +106,13 @@ class Service:
                         "running": self._game_running(g),
                         "patch": self.deps.patch(g, self.data_dir),
                     }
-                    for g in all_games(s)
+                    for g in self._games(s)
                 ],
                 "error": None,
             }
         except Exception as e:  # status must never crash the panel
             return {"launcher_running": False, "auto_close": True, "launch_command": "",
-                    "games": [], "error": str(e)}
+                    "suggested_command": "", "games": [], "error": str(e)}
 
     def _start(self, cmd) -> "str | None":
         try:
@@ -85,7 +123,7 @@ class Service:
 
     def launch_battlenet(self) -> "str | None":
         try:
-            cmd = launcher.battlenet_command(self._settings())
+            cmd = launcher.battlenet_command(self._with_command(self._settings()))
         except launcher.LaunchError as e:
             return str(e)
         if self._launcher_running():
@@ -93,8 +131,8 @@ class Service:
         return self._start(cmd)
 
     def play(self, product_code: str) -> "str | None":
-        s = self._settings()
-        game = next((g for g in all_games(s) if g.product_code == product_code), None)
+        s = self._with_command(self._settings())
+        game = next((g for g in self._games(s) if g.product_code == product_code), None)
         if game is None:
             return f"Unknown game: {product_code}"
         if self._game_running(game):
@@ -111,7 +149,7 @@ class Service:
         return self._start(cmd)
 
     def close_launcher(self) -> int:
-        names = [n for g in all_games(self._settings()) for n in g.process_names]
+        names = [n for g in self._games(self._settings()) for n in g.process_names]
         return self.deps.close(names)
 
     def set_auto_close(self, value: bool) -> None:
@@ -136,7 +174,7 @@ class Service:
         if not (name and code and proc):
             return "Name, product code and program name are all required"
         s = self._settings()
-        if any(g.product_code == code for g in all_games(s)):
+        if any(g.product_code == code for g in self._games(s)):
             return f"A game with product code '{code}' already exists"
         s.custom_games.append({"name": name, "product_code": code, "process_name": proc})
         save_settings(self.settings_path, s)
@@ -152,7 +190,7 @@ class Service:
         """One watcher step. Closes the launcher once per game session."""
         try:
             s = self._settings()
-            games = all_games(s)
+            games = self._games(s)
             launcher_up = self._launcher_running()
             all_names = [n for g in games for n in g.process_names]
             for g in games:

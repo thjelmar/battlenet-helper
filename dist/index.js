@@ -137,7 +137,11 @@ function Content() {
                             } }) })] }), SP_JSX.jsx(DFL.PanelSection, { title: "Games", children: status.games.map((g) => (SP_JSX.jsxs(DFL.PanelSectionRow, { children: [SP_JSX.jsxs(DFL.ButtonItem, { layout: "below", description: `${g.running ? "running" : "not running"}, ${PATCH_TEXT[g.patch]}`, onClick: () => run(() => play(g.product_code)), children: ["Play ", g.name] }), g.product_code !== "wow" && (SP_JSX.jsxs(DFL.ButtonItem, { layout: "below", onClick: async () => {
                                 await removeGame(g.product_code);
                                 refresh();
-                            }, children: ["Remove ", g.name] }))] }, g.product_code))) }), SP_JSX.jsxs(DFL.PanelSection, { title: "Settings", children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.TextField, { label: "Battle.net launch command", value: command, onChange: (e) => setCommand(e.target.value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: async () => {
+                            }, children: ["Remove ", g.name] }))] }, g.product_code))) }), SP_JSX.jsxs(DFL.PanelSection, { title: "Settings", children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: status.launch_command
+                            ? "Using your launch command."
+                            : status.suggested_command
+                                ? "Launch command: automatic (found your Battle.net install)."
+                                : "Launch command: none found. Enter one below." }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.TextField, { label: "Launch command (leave empty for automatic)", value: command, onChange: (e) => setCommand(e.target.value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: async () => {
                                 await setLaunchCommand(command);
                                 toaster.toast({ title: "Battle.net Helper", body: "Launch command saved" });
                                 refresh();

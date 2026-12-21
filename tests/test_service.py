@@ -1,5 +1,6 @@
 import pytest
 
+from bnet.games import Game
 from bnet.service import Deps, Service
 from bnet.settings import Settings, load_settings, save_settings
 
@@ -13,6 +14,8 @@ class Fake:
         self.closed = []
         self.patch = patch
         self.downloading = downloading
+        self.detected = []
+        self.suggested = ""
 
     def deps(self):
         return Deps(
@@ -22,6 +25,8 @@ class Fake:
             patch=lambda game, d: self.patch,
             downloading=lambda d: self.downloading,
             sleep=lambda s: None,
+            detect=lambda: list(self.detected),
+            suggest=lambda: self.suggested,
         )
 
     def _close(self, game_names):
@@ -207,6 +212,59 @@ def test_save_sample_never_raises(tmp_path):
 
     svc.deps.collect = boom
     assert "disk full" in svc.save_sample()
+
+
+WOWF = Game("WoW (wowf)", "wowf", ["-uid wowf "])
+D4 = Game("Diablo IV", "fenris", ["Diablo IV.exe"])
+
+
+def test_detected_games_appear_in_status_instead_of_builtin_wow(tmp_path):
+    svc, fake = make(tmp_path)
+    fake.detected = [D4, WOWF]
+    codes = [g["product_code"] for g in svc.get_status()["games"]]
+    assert codes == ["fenris", "wowf"]
+
+
+def test_play_detected_game_launches_its_uid(tmp_path):
+    svc, fake = make(tmp_path)
+    fake.detected = [WOWF]
+    fake.running.add("Battle.net.exe")
+    assert svc.play("wowf") is None
+    assert fake.started == [["/opt/bnet.sh", "--exec=launch wowf"]]
+
+
+def test_detected_game_running_is_seen_by_its_process_names(tmp_path):
+    svc, fake = make(tmp_path)
+    fake.detected = [WOWF]
+    fake.running.add("-uid wowf ")
+    assert svc.get_status()["games"][0]["running"] is True
+
+
+def test_tick_closes_launcher_for_detected_game(tmp_path):
+    svc, fake = make(tmp_path)
+    fake.detected = [WOWF]
+    fake.running.update({"Battle.net.exe", "-uid wowf "})
+    svc.tick()
+    assert len(fake.closed) == 1
+
+
+def test_empty_command_falls_back_to_suggested_command(tmp_path):
+    svc, fake = make(tmp_path, battlenet_launch_command="")
+    fake.suggested = 'env A=1 "/p q/proton" run x'
+    fake.detected = [WOWF]
+    fake.running.add("Battle.net.exe")
+    assert svc.play("wowf") is None
+    assert fake.started == [["env", "A=1", "/p q/proton", "run", "x", "--exec=launch wowf"]]
+    st = svc.get_status()
+    assert st["launch_command"] == "" and st["suggested_command"] == fake.suggested
+
+
+def test_typed_command_wins_over_suggestion(tmp_path):
+    svc, fake = make(tmp_path)
+    fake.suggested = "env A=1 x"
+    fake.running.add("Battle.net.exe")
+    svc.play("wow")
+    assert fake.started[0][0] == "/opt/bnet.sh"
 
 
 def test_close_launcher_returns_count(tmp_path):
