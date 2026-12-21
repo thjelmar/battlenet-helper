@@ -82,22 +82,32 @@ def _client_log_paths(roots: list) -> list:
     return found[:3]
 
 
-def client_log_text(roots: list) -> str:
-    """Only the log lines about launching, without lines that could hold an email address.
-    The rest of the client's log is left out on purpose."""
+PRODUCT_KEYWORDS = ("productcode", "uniqueid", "gameresource created", "product modified",
+                    "unbound entity", "selecting game family")
+MAX_PRODUCT_LINES = 250
+
+
+def client_log_text(roots: list, keywords=LOG_KEYWORDS, max_lines: int = MAX_LOG_LINES) -> str:
+    """Only the log lines that match the keywords, without lines that could hold an email
+    address, and with each message kept once. The rest of the client's log is left out."""
     paths = _client_log_paths(roots)
     if not paths:
         return "No Battle.net client logs found.\n"
     out = []
+    seen = set()
     for path in paths:
         out.append(f"=== {os.path.basename(path)}")
         data = _tail(path)
         for line in (data or b"").decode("utf-8", errors="replace").splitlines():
             low = line.lower()
-            if "@" in line or not any(k in low for k in LOG_KEYWORDS):
+            if "@" in line or not any(k in low for k in keywords):
                 continue
+            message = line.split(None, 3)[-1]  # the text after the date and time
+            if message in seen:
+                continue
+            seen.add(message)
             out.append(line.strip()[:MAX_LINE_CHARS])
-            if len(out) >= MAX_LOG_LINES:
+            if len(out) >= max_lines:
                 return "\n".join(out) + "\n"
     return "\n".join(out) + "\n"
 
@@ -143,6 +153,8 @@ def collect_sample(roots: list, out_zip: str, proc_root: str = "/proc", extra_fi
             cmds = procs.matching_cmdlines(PROCESS_PATTERNS, proc_root)
             z.writestr(f"{TOP}/processes.txt", "\n".join(cmds) + "\n")
             z.writestr(f"{TOP}/client-log-launch-lines.txt", client_log_text(roots))
+            z.writestr(f"{TOP}/client-log-products.txt",
+                       client_log_text(roots, PRODUCT_KEYWORDS, MAX_PRODUCT_LINES))
             for name, text in (extra_text or {}).items():
                 z.writestr(f"{TOP}/{name}", text)
             for name, path in (extra_files or {}).items():

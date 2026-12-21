@@ -183,3 +183,34 @@ def test_sample_zip_contains_agent_state(tmp_path):
     assert collect_sample([str(tmp_path / "c")], str(out), proc_root=str(tmp_path))["ok"]
     with zipfile.ZipFile(out) as z:
         assert "7" in z.read("bnet-sample/agent-state.txt").decode()
+
+
+def test_product_lines_keep_one_copy_of_each_message_and_drop_emails(tmp_path):
+    import zipfile
+    from bnet.sample import client_log_text, PRODUCT_KEYWORDS
+    root, logs = _make_logs(tmp_path)
+    (logs / "battle.net-1.log").write_text(
+        "D 2026-12-21 16:03:55.1 [GameProvider] {Main} Tried to insert an unbound entity with no uid. productCode=Fen_fenris\n"
+        "D 2026-12-21 16:03:56.9 [GameProvider] {Main} Tried to insert an unbound entity with no uid. productCode=Fen_fenris\n"
+        "D 2026-12-21 16:03:57.0 [ProductManager] {Main} Product modified: Fen ProductChangeFlags(type_name)\n"
+        "I 2026-12-21 16:03:58.0 [Account] {Main} productCode=x for me@example.com\n"
+        "I 2026-12-21 16:03:59.0 [Other] {Main} unrelated line\n")
+    text = client_log_text([str(root)], PRODUCT_KEYWORDS, 250)
+    assert text.count("productCode=Fen_fenris") == 1
+    assert "Product modified: Fen" in text
+    assert "@" not in text and "unrelated" not in text
+
+
+def test_sample_zip_has_a_products_file(tmp_path):
+    import zipfile
+    from bnet.sample import collect_sample
+    agent = tmp_path / "c" / "NS" / "pfx" / "drive_c" / "ProgramData" / "Battle.net" / "Agent"
+    agent.mkdir(parents=True)
+    (agent / "product.db").write_bytes(b"x")
+    logs = tmp_path / "c" / "NS" / "pfx" / "drive_c" / "users" / "steamuser" / "AppData" / "Local" / "Battle.net" / "Logs"
+    logs.mkdir(parents=True)
+    (logs / "battle.net-1.log").write_text("D 2026-12-21 16:03:55.1 [GameProvider] {Main} productCode=Fen_fenris\n")
+    out = tmp_path / "s.zip"
+    assert collect_sample([str(tmp_path / "c")], str(out), proc_root=str(tmp_path))["ok"]
+    with zipfile.ZipFile(out) as z:
+        assert "Fen_fenris" in z.read("bnet-sample/client-log-products.txt").decode()
