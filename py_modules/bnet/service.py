@@ -31,16 +31,22 @@ def diagnostics(plugin_dir: str) -> str:
 def make_deps(log_path: str, plugin_dir: str = "") -> "Deps":
     """The real dependencies, with program output and the sample both using log_path."""
     home = os.path.expanduser("~")
-    return Deps(
-        start=lambda cmd: launcher.start(cmd, log_path=log_path),
-        collect=lambda: sample.collect_sample(
+
+    def collect():
+        result = sample.collect_sample(
             sample.default_roots(home), os.path.join(home, "bnet-sample.zip"),
             extra_files={"launch.log": log_path},
             extra_text={
                 "shortcuts.txt": "\n".join(repr(s) for s in shortcuts.find_battlenet_shortcuts()) + "\n",
                 "diagnostics.txt": diagnostics(plugin_dir),
-            }),
-    )
+            })
+        if result.get("ok"):
+            synced = sample.copy_to_sync_folder(result["path"], [os.path.join(home, "Sync")])
+            if synced:
+                result["message"] += f" and copied it to {synced}"
+        return result
+
+    return Deps(start=lambda cmd: launcher.start(cmd, log_path=log_path), collect=collect)
 
 
 def _default_pids(names):

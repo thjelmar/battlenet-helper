@@ -89,3 +89,18 @@ def collect_sample(roots: list, out_zip: str, proc_root: str = "/proc", extra_fi
     except OSError as e:
         return {"ok": False, "path": None, "message": f"Could not write the sample: {e}"}
     return {"ok": True, "path": out_zip, "message": f"Saved {out_zip}"}
+
+
+def copy_to_sync_folder(zip_path: str, folders: list):
+    """Copy the sample into the first folder that exists (for example a Syncthing folder).
+    Returns the new path, or None if there's no such folder or the copy fails."""
+    import shutil
+    for folder in folders:
+        if os.path.isdir(folder):
+            dest = os.path.join(folder, os.path.basename(zip_path))
+            try:
+                shutil.copyfile(zip_path, dest)
+            except OSError:
+                return None
+            return dest
+    return None

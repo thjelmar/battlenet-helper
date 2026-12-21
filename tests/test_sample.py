@@ -86,3 +86,22 @@ def test_two_installs_go_in_separate_folders(tmp_path):
     with zipfile.ZipFile(out) as z:
         dbs = [n for n in z.namelist() if n.endswith("product.db")]
     assert len(dbs) == 2 and len(set(dbs)) == 2
+
+
+def test_copy_to_sync_folder_copies_into_the_first_existing_folder(tmp_path):
+    from bnet.sample import copy_to_sync_folder
+    z = tmp_path / "bnet-sample.zip"
+    z.write_bytes(b"zip")
+    sync = tmp_path / "Sync"
+    sync.mkdir()
+    out = copy_to_sync_folder(str(z), [str(tmp_path / "nope"), str(sync)])
+    assert out == str(sync / "bnet-sample.zip")
+    assert (sync / "bnet-sample.zip").read_bytes() == b"zip"
+
+
+def test_copy_to_sync_folder_returns_none_without_a_folder_or_on_error(tmp_path):
+    from bnet.sample import copy_to_sync_folder
+    z = tmp_path / "bnet-sample.zip"
+    z.write_bytes(b"zip")
+    assert copy_to_sync_folder(str(z), [str(tmp_path / "nope")]) is None
+    assert copy_to_sync_folder(str(tmp_path / "missing.zip"), [str(tmp_path)]) is None
