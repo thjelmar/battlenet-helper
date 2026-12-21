@@ -237,3 +237,23 @@ def test_launch_lines_skip_the_flood_of_install_state_lines(tmp_path):
         "D 2026-12-21 19:02:20.9 [ProductState] {Main} InstallState (wowf): currentOperation=UpToDate currentOperationStatus=Paused installed=1\n")
     text = client_log_text([str(root)], LOG_KEYWORDS, 400)
     assert "(w3)" not in text and "(wowf)" in text
+
+
+def test_config_summary_keeps_simple_settings_and_drops_names_and_tokens(tmp_path):
+    import json
+    from bnet.sample import config_settings_text
+    cfg = tmp_path / "NS" / "pfx" / "drive_c" / "users" / "steamuser" / "AppData" / "Roaming" / "Battle.net"
+    cfg.mkdir(parents=True)
+    (cfg / "Battle.net.config").write_text(json.dumps({
+        "Client": {"GameLaunchWindowBehavior": "2", "AutoStart": "false", "StartMinimized": True,
+                   "SavedAccountNames": "me@example.com", "AccessToken": "abc", "Name": "Teej",
+                   "Nested": {"Deep": "1"}},
+        "User": {"Client": {"PlayLaunchSound": "true"}}}))
+    text = config_settings_text([str(tmp_path)])
+    assert "GameLaunchWindowBehavior" in text and "StartMinimized" in text and "PlayLaunchSound" in text
+    assert "me@example.com" not in text and "abc" not in text and "Teej" not in text and "Name" not in text
+
+
+def test_config_summary_says_so_when_there_is_no_config(tmp_path):
+    from bnet.sample import config_settings_text
+    assert "No Battle.net.config" in config_settings_text([str(tmp_path)])

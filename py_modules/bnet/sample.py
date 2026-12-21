@@ -6,6 +6,7 @@ patch result and recent operation logs. It never copies Battle.net.config (it ca
 saved account name), and it skips the Windows user and system folders.
 """
 import glob
+import json
 import os
 import re
 import zipfile
@@ -101,6 +102,40 @@ def exec_window_text(roots: list) -> str:
     return "\n".join(out[:MAX_EXEC_LINES]) + "\n"
 
 
+_SENSITIVE = re.compile(r"token|account|mail|name|user|pass|secret|battletag|cookie|session|key|id$", re.I)
+
+
+def _simple_settings(node, prefix=""):
+    """Flat 'path: value' lines for plain on/off, number and short-word settings only."""
+    lines = []
+    if not isinstance(node, dict):
+        return lines
+    for key, value in node.items():
+        if isinstance(value, dict):
+            lines += _simple_settings(value, f"{prefix}{key}.")
+        elif _SENSITIVE.search(str(key)):
+            continue
+        elif isinstance(value, (bool, int, float)) or (
+                isinstance(value, str) and len(value) <= 12 and "@" not in value):
+            lines.append(f"{prefix}{key}: {value}")
+    return lines
+
+
+def config_settings_text(roots: list) -> str:
+    """Battle.net's own simple settings (never names, emails or tokens), to find the window options."""
+    paths = []
+    for root in roots:
+        paths += glob.glob(os.path.join(root, "*/pfx/drive_c/users/*/AppData/Roaming/Battle.net/Battle.net.config"))
+    if not paths:
+        return "No Battle.net.config found.\n"
+    try:
+        with open(max(paths, key=os.path.getmtime), encoding="utf-8", errors="replace") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return "Battle.net.config could not be read.\n"
+    return "\n".join(_simple_settings(data)) + "\n"
+
+
 PRODUCT_KEYWORDS = ("productcode", "uniqueid", "gameresource created", "product modified",
                     "unbound entity", "selecting game family")
 MAX_PRODUCT_LINES = 250
@@ -175,6 +210,7 @@ def collect_sample(roots: list, out_zip: str, proc_root: str = "/proc", extra_fi
             z.writestr(f"{TOP}/processes.txt", "\n".join(cmds) + "\n")
             z.writestr(f"{TOP}/client-log-launch-lines.txt", client_log_text(roots))
             z.writestr(f"{TOP}/client-log-after-exec.txt", exec_window_text(roots))
+            z.writestr(f"{TOP}/battlenet-settings.txt", config_settings_text(roots))
             z.writestr(f"{TOP}/client-log-products.txt",
                        client_log_text(roots, PRODUCT_KEYWORDS, MAX_PRODUCT_LINES))
             for name, text in (extra_text or {}).items():
