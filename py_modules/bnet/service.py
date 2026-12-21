@@ -16,8 +16,6 @@ from .settings import load_settings, save_settings
 LAUNCHER_START_WAIT_SECONDS = 5
 EARLY_EXIT_WAIT_SECONDS = 3
 LAUNCHER_START_TIMEOUT_SECONDS = 60
-HIDDEN_START_FLAG = "--autostarted"  # with Battle.net's own "launch minimized to the system tray" setting
-HIDDEN_START_TIMEOUT_SECONDS = 30
 LAUNCHER_READY_TIMEOUT_SECONDS = 60
 GAME_START_CHECK_SECONDS = 20
 NO_SHORTCUT = "No Battle.net shortcut found in Steam. Add one, or enter a launch command in Settings."
@@ -193,15 +191,15 @@ class Service:
             return ""
         return (" Last output: " + " | ".join(last)) if last else ""
 
-    def _launcher_command(self, s, hidden: bool = False) -> list:
-        """What starts Battle.net: the typed command, else the Steam shortcut. `hidden` adds the flag
-        that makes Battle.net start in the tray when its own minimized-start setting is on."""
+    def _launcher_command(self, s) -> list:
+        """What starts Battle.net: the typed command, else the Steam shortcut.
+        (Tested: Steam does not pass an extra "--autostarted" flag through the shortcut link,
+        so Battle.net's "start minimized to the tray" setting can't be used this way.)"""
         if s.battlenet_launch_command:
             return launcher.battlenet_command(s)
         shortcut = self._shortcut()
         if shortcut:
-            url = f"steam://rungameid/{shortcut['gameid']}"
-            return ["steam", url + (f"//{HIDDEN_START_FLAG}/" if hidden else "")]
+            return ["steam", f"steam://rungameid/{shortcut['gameid']}"]
         raise launcher.LaunchError(NO_SHORTCUT)
 
     def _game_command(self, game: Game, s, code: str = None) -> list:
@@ -218,17 +216,17 @@ class Service:
                 "Start Battle.net from Steam first, or enter a launch command in Settings.")
         return recipe_mod.build_forward_command(found, code or game.launch_code)
 
-    def launch_battlenet(self, hidden: bool = False) -> "str | None":
+    def launch_battlenet(self) -> "str | None":
         try:
-            cmd = self._launcher_command(self._settings(), hidden)
+            cmd = self._launcher_command(self._settings())
         except launcher.LaunchError as e:
             return str(e)
         if self._launcher_running():
             return None
         return self._start(cmd)
 
-    def _wait_for_launcher(self, timeout: int = LAUNCHER_START_TIMEOUT_SECONDS) -> bool:
-        for _ in range(timeout):
+    def _wait_for_launcher(self) -> bool:
+        for _ in range(LAUNCHER_START_TIMEOUT_SECONDS):
             if self._launcher_running():
                 self.deps.sleep(LAUNCHER_START_WAIT_SECONDS)  # let it finish starting up
                 return True
@@ -244,19 +242,12 @@ class Service:
             return None
         if not self._launcher_running():
             since = time.time()
-            err = self.launch_battlenet(hidden=True)
+            err = self.launch_battlenet()
             if err:
                 return err
-            if not self._wait_for_launcher(HIDDEN_START_TIMEOUT_SECONDS):
-                # The hidden start may not be understood: start it the normal way instead.
-                self._note("Battle.net did not come up with the hidden start; starting it normally.")
-                err = self.launch_battlenet()
-                if err:
-                    return err
-                since = time.time()
-                if not self._wait_for_launcher():
-                    return (f"Battle.net did not start within {LAUNCHER_START_TIMEOUT_SECONDS} seconds."
-                            f"{self._log_tail()}")
+            if not self._wait_for_launcher():
+                return (f"Battle.net did not start within {LAUNCHER_START_TIMEOUT_SECONDS} seconds."
+                        f"{self._log_tail()}")
             self._wait_until_ready(since)
         # The first code is sent twice (a command that arrives too early only selects the game),
         # then each other code the game has. Stop as soon as Battle.net starts the game.
