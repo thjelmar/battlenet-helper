@@ -154,6 +154,36 @@ def test_set_auto_close_persists(tmp_path):
     assert load_settings(str(tmp_path / "settings.json")).auto_close_launcher is False
 
 
+def test_add_game_appears_in_status(tmp_path):
+    svc, fake = make(tmp_path)
+    assert svc.add_game("Diablo IV", "fenris", "Diablo IV.exe") is None
+    codes = [g["product_code"] for g in svc.get_status()["games"]]
+    assert codes == ["wow", "fenris"]
+
+
+def test_add_game_rejects_blank_fields(tmp_path):
+    svc, fake = make(tmp_path)
+    assert svc.add_game("", "fenris", "x.exe")
+    assert svc.add_game("D4", " ", "x.exe")
+    assert svc.add_game("D4", "fenris", "")
+    assert len(svc.get_status()["games"]) == 1
+
+
+def test_add_game_rejects_duplicate_code(tmp_path):
+    svc, fake = make(tmp_path)
+    assert svc.add_game("Other WoW", "wow", "x.exe")
+    svc.add_game("D4", "fenris", "d.exe")
+    assert svc.add_game("D4 again", "fenris", "d.exe")
+    assert len(svc.get_status()["games"]) == 2
+
+
+def test_remove_game(tmp_path):
+    svc, fake = make(tmp_path)
+    svc.add_game("D4", "fenris", "d.exe")
+    svc.remove_game("fenris")
+    assert [g["product_code"] for g in svc.get_status()["games"]] == ["wow"]
+
+
 def test_close_launcher_returns_count(tmp_path):
     svc, fake = make(tmp_path)
     assert svc.close_launcher() == 1

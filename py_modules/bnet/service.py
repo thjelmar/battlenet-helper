@@ -109,6 +109,23 @@ class Service:
         s.auto_close_launcher = bool(value)
         save_settings(self.settings_path, s)
 
+    def add_game(self, name: str, product_code: str, process_name: str) -> "str | None":
+        name, code, proc = name.strip(), product_code.strip(), process_name.strip()
+        if not (name and code and proc):
+            return "Name, product code and program name are all required"
+        s = self._settings()
+        if any(g.product_code == code for g in all_games(s)):
+            return f"A game with product code '{code}' already exists"
+        s.custom_games.append({"name": name, "product_code": code, "process_name": proc})
+        save_settings(self.settings_path, s)
+        return None
+
+    def remove_game(self, product_code: str) -> None:
+        s = self._settings()
+        s.custom_games = [e for e in s.custom_games
+                          if not (isinstance(e, dict) and e.get("product_code") == product_code)]
+        save_settings(self.settings_path, s)
+
     def tick(self) -> None:
         """One watcher step. Closes the launcher once per game session."""
         try:

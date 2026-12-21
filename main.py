@@ -45,3 +45,9 @@ class Plugin:
 
     async def set_auto_close(self, value: bool) -> None:
         self.service.set_auto_close(value)
+
+    async def add_game(self, name: str, product_code: str, process_name: str):
+        return self.service.add_game(name, product_code, process_name)
+
+    async def remove_game(self, product_code: str) -> None:
+        self.service.remove_game(product_code)
