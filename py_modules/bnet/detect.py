@@ -36,9 +36,10 @@ KNOWN = {
 # WoWF is confirmed on a Deck. The others are the codes Battle.net's log lists for these games
 # (Fen = Diablo IV, WTCG = Hearthstone, WoWC = WoW Classic) and are not yet confirmed.
 EXEC_CODES = {"wowf": "WoWF", "fenris": "Fen", "hs_beta": "WTCG", "wow_classic_anniversary": "WoWC"}
-# Codes to try, in order, if the one above only selects the game (WoWC did for Classic Anniversary).
+# Codes to try, in order, if the one above only selects the game. WoW Classic Anniversary has none:
+# WoWC, wow_classic_anniversary, WoW_wow_classic_anniversary and WoWClassic all only opened its page
+# in Battle.net without starting it (tested on a Deck), so that game is parked.
 ALT_CODES = {
-    "wow_classic_anniversary": ["wow_classic_anniversary", "WoW_wow_classic_anniversary", "WoWClassic"],
     "fenris": ["fenris"],
     "hs_beta": ["hs_beta", "hsb"],
 }
