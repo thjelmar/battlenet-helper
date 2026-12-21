@@ -1,6 +1,6 @@
 import struct
 
-from bnet.shortcuts import find_battlenet_shortcut, parse_vdf
+from bnet.shortcuts import find_battlenet_shortcut, find_battlenet_shortcuts, parse_vdf
 
 
 def s(key, value):
@@ -46,6 +46,23 @@ def test_finds_battlenet_shortcut_and_computes_game_id(tmp_path):
     assert found["gameid"] == "11033776712943927296"
     assert found["name"] == "Battle.net"
     assert found["launch_options"] == "--in-process-gpu"
+
+
+def test_prefers_a_shortcut_that_does_not_start_a_game(tmp_path):
+    root = write_vdf(tmp_path, vdf(
+        entry(0, 1, "Hearthstone", "/x/Battle.net.exe", '%command% --exec="launch WTCG" battlenet://WTCG'),
+        entry(1, 2, "Battle.net", "/x/Battle.net Launcher.exe", ""),
+    ))
+    assert find_battlenet_shortcut(root)["appid"] == 2
+    assert [s["appid"] for s in find_battlenet_shortcuts(root)] == [1, 2]
+
+
+def test_falls_back_to_a_game_shortcut_when_no_plain_one_exists(tmp_path):
+    root = write_vdf(tmp_path, vdf(
+        entry(0, 1, "Hearthstone", "/x/Battle.net.exe", '%command% --exec="launch WTCG"'),
+    ))
+    found = find_battlenet_shortcut(root)
+    assert found["appid"] == 1 and found["starts_a_game"] is True
 
 
 def test_matches_on_exe_when_the_name_differs(tmp_path):

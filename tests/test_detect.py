@@ -1,7 +1,7 @@
 import os
-import shlex
 
-from bnet.detect import Detector, parse_product_db, suggest_command
+
+from bnet.detect import Detector, parse_product_db
 from bnet.games import WOW, all_games
 from bnet.settings import Settings
 
@@ -112,22 +112,3 @@ def test_detector_without_db_returns_empty(tmp_path):
     d = Detector([str(tmp_path / "nothing")])
     assert d.games() == [] and d.db_path is None
 
-
-def test_suggest_command_uses_prefix_and_proton(tmp_path):
-    db = make_prefix(tmp_path)
-    proton = tmp_path / "Steam" / "steamapps" / "common" / "Proton - Experimental" / "proton"
-    proton.parent.mkdir(parents=True)
-    proton.write_text("#!/bin/sh")
-    tokens = shlex.split(suggest_command(str(db)))
-    assert tokens[0] == "env"
-    assert any(t.startswith("STEAM_COMPAT_DATA_PATH=") and t.endswith("NonSteamLaunchers") for t in tokens)
-    assert any(t.startswith("STEAM_COMPAT_CLIENT_INSTALL_PATH=") for t in tokens)
-    assert str(proton) in tokens and "run" in tokens
-    assert tokens[-1] == "C:\\Program Files (x86)\\Battle.net\\Battle.net Launcher.exe"
-
-
-def test_suggest_command_empty_when_proton_missing_or_no_prefix(tmp_path):
-    db = make_prefix(tmp_path)
-    assert suggest_command(str(db)) == ""
-    assert suggest_command(None) == ""
-    assert suggest_command(str(tmp_path / "somewhere" / "product.db")) == ""

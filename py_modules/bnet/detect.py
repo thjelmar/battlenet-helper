@@ -6,9 +6,7 @@ installed product, and each holds field 1 = uid, field 2 = product code.
 Nothing here raises: any problem gives an empty list.
 """
 import os
-import shlex
 import time
-from pathlib import Path
 
 from .games import Game
 from .sample import default_roots, find_product_dbs
@@ -32,8 +30,6 @@ KNOWN = {
     "pro": ("Overwatch", ["Overwatch.exe"]),
     "w3": ("Warcraft III", ["Warcraft III.exe"]),
 }
-
-WINDOWS_LAUNCHER = "C:\\Program Files (x86)\\Battle.net\\Battle.net Launcher.exe"
 
 
 def _varint(b: bytes, i: int):
@@ -138,32 +134,3 @@ class Detector:
         except OSError:
             self._games = []
         return list(self._games)
-
-
-def suggest_command(db_path) -> str:
-    """A command that starts Battle.net inside the Proton prefix that holds db_path.
-
-    Returns "" when db_path isn't in a Steam compatdata prefix or Proton
-    Experimental isn't installed next to it.
-    """
-    if not db_path:
-        return ""
-    parts = Path(db_path).parts
-    try:
-        pfx = parts.index("pfx")
-        steamapps = parts.index("steamapps")
-    except ValueError:
-        return ""
-    compat = Path(*parts[:pfx])
-    steam_root = Path(*parts[:steamapps])
-    proton = steam_root / "steamapps" / "common" / "Proton - Experimental" / "proton"
-    if not proton.is_file():
-        return ""
-    return shlex.join([
-        "env",
-        f"STEAM_COMPAT_CLIENT_INSTALL_PATH={steam_root}",
-        f"STEAM_COMPAT_DATA_PATH={compat}",
-        str(proton),
-        "run",
-        WINDOWS_LAUNCHER,
-    ])

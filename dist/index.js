@@ -139,9 +139,10 @@ function Content() {
                                 refresh();
                             }, children: ["Remove ", g.name] }))] }, g.product_code))) }), SP_JSX.jsxs(DFL.PanelSection, { title: "Settings", children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: status.launch_command
                             ? "Using your launch command."
-                            : status.suggested_command
-                                ? "Launch command: automatic (found your Battle.net install)."
-                                : "Launch command: none found. Enter one below." }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.TextField, { label: "Launch command (leave empty for automatic)", value: command, onChange: (e) => setCommand(e.target.value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: async () => {
+                            : status.shortcut
+                                ? `Starts Battle.net with your Steam shortcut "${status.shortcut.name}"` +
+                                    (status.shortcut.starts_a_game ? " (it also starts a game)." : ".")
+                                : "No Battle.net shortcut found in Steam. Enter a launch command below." }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.TextField, { label: "Launch command (leave empty for automatic)", value: command, onChange: (e) => setCommand(e.target.value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: async () => {
                                 await setLaunchCommand(command);
                                 toaster.toast({ title: "Battle.net Helper", body: "Launch command saved" });
                                 refresh();

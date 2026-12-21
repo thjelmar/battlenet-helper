@@ -48,9 +48,11 @@ def default_steam_root() -> str:
     return os.path.expanduser("~/.local/share/Steam")
 
 
-def find_battlenet_shortcut(steam_root: str = None):
+def find_battlenet_shortcuts(steam_root: str = None) -> list:
+    """Every non-Steam shortcut that looks like Battle.net, in file order."""
     root = steam_root or default_steam_root()
     pattern = os.path.join(root, "userdata", "*", "config", "shortcuts.vdf")
+    found = []
     for path in sorted(glob.glob(pattern)):
         try:
             with open(path, "rb") as f:
@@ -58,15 +60,25 @@ def find_battlenet_shortcut(steam_root: str = None):
             for entry in shortcuts.values():
                 name = str(entry.get("appname", ""))
                 exe = str(entry.get("exe", ""))
-                if "battle.net" in (name + exe).lower():
-                    appid = entry["appid"] & 0xFFFFFFFF  # Steam stores it as a signed number
-                    return {
-                        "appid": appid,
-                        "gameid": str((appid << 32) | 0x02000000),
-                        "name": name,
-                        "exe": exe,
-                        "launch_options": str(entry.get("launchoptions", "")),
-                    }
+                if "battle.net" not in (name + exe).lower():
+                    continue
+                appid = entry["appid"] & 0xFFFFFFFF  # Steam stores it as a signed number
+                options = str(entry.get("launchoptions", ""))
+                found.append({
+                    "appid": appid,
+                    "gameid": str((appid << 32) | 0x02000000),
+                    "name": name,
+                    "exe": exe,
+                    "launch_options": options,
+                    "starts_a_game": "--exec" in options.lower() or "battlenet://" in options.lower(),
+                })
         except (OSError, ValueError, KeyError, IndexError, struct.error, AttributeError):
             continue
-    return None
+    return found
+
+
+def find_battlenet_shortcut(steam_root: str = None):
+    """The shortcut to start Battle.net with: one that doesn't also start a game, if any."""
+    found = find_battlenet_shortcuts(steam_root)
+    plain = [s for s in found if not s["starts_a_game"]]
+    return (plain or found or [None])[0]

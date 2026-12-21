@@ -6,12 +6,14 @@ import os
 
 from . import detect, launcher, procs, sample, shortcuts
 from . import patch as patch_mod
+from . import recipe as recipe_mod
 from .games import Game, all_games
 from .settings import load_settings, save_settings
 
 LAUNCHER_START_WAIT_SECONDS = 5
 EARLY_EXIT_WAIT_SECONDS = 3
 LAUNCHER_START_TIMEOUT_SECONDS = 60
+NO_SHORTCUT = "No Battle.net shortcut found in Steam. Add one, or enter a launch command in Settings."
 
 
 def make_deps(log_path: str) -> "Deps":
@@ -22,7 +24,8 @@ def make_deps(log_path: str) -> "Deps":
         collect=lambda: sample.collect_sample(
             sample.default_roots(home), os.path.join(home, "bnet-sample.zip"),
             extra_files={"launch.log": log_path},
-            extra_text={"shortcut.txt": repr(shortcuts.find_battlenet_shortcut())}),
+            extra_text={"shortcuts.txt": "\n".join(
+                repr(s) for s in shortcuts.find_battlenet_shortcuts()) + "\n"}),
     )
 
 
@@ -53,11 +56,6 @@ def _default_detect():
     return _get_detector().games()
 
 
-def _default_suggest():
-    _get_detector().games()  # makes sure the product.db location is known
-    return detect.suggest_command(_get_detector().db_path)
-
-
 @dataclass
 class Deps:
     pids: Callable = _default_pids
@@ -68,7 +66,7 @@ class Deps:
     sleep: Callable = time.sleep
     collect: Callable = _default_collect
     detect: Callable = _default_detect
-    suggest: Callable = _default_suggest
+    recipe: Callable = recipe_mod.find_recipe
     shortcut: Callable = shortcuts.find_battlenet_shortcut
 
 
@@ -92,14 +90,11 @@ class Service:
             detected = []
         return all_games(s, detected)
 
-    def _with_command(self, s):
-        """Settings where an empty launch command is replaced by the suggested one."""
-        if not s.battlenet_launch_command:
-            try:
-                s.battlenet_launch_command = self.deps.suggest() or ""
-            except Exception:
-                pass
-        return s
+    def _shortcut(self):
+        try:
+            return self.deps.shortcut()
+        except Exception:
+            return None
 
     def _launcher_running(self) -> bool:
         return bool(self.deps.pids(procs.LAUNCHER_NAMES))
@@ -110,11 +105,13 @@ class Service:
     def get_status(self) -> dict:
         try:
             s = self._settings()
+            shortcut = self._shortcut()
             return {
                 "launcher_running": self._launcher_running(),
                 "auto_close": s.auto_close_launcher,
                 "launch_command": s.battlenet_launch_command,
-                "suggested_command": self.deps.suggest() or "",
+                "shortcut": ({"name": shortcut["name"], "starts_a_game": shortcut["starts_a_game"]}
+                             if shortcut else None),
                 "games": [
                     {
                         "name": g.name,
@@ -128,7 +125,7 @@ class Service:
             }
         except Exception as e:  # status must never crash the panel
             return {"launcher_running": False, "auto_close": True, "launch_command": "",
-                    "suggested_command": "", "games": [], "error": str(e)}
+                    "shortcut": None, "games": [], "error": str(e)}
 
     def _start(self, cmd) -> "str | None":
         try:
@@ -152,15 +149,27 @@ class Service:
         return (" Last output: " + " | ".join(last)) if last else ""
 
     def _launcher_command(self, s) -> list:
-        """What starts Battle.net: the typed command, else the Steam shortcut, else the suggestion."""
-        if not s.battlenet_launch_command:
-            try:
-                shortcut = self.deps.shortcut()
-            except Exception:
-                shortcut = None
-            if shortcut:
-                return ["steam", f"steam://rungameid/{shortcut['gameid']}"]
-        return launcher.battlenet_command(self._with_command(s))
+        """What starts Battle.net: the typed command, else the Steam shortcut."""
+        if s.battlenet_launch_command:
+            return launcher.battlenet_command(s)
+        shortcut = self._shortcut()
+        if shortcut:
+            return ["steam", f"steam://rungameid/{shortcut['gameid']}"]
+        raise launcher.LaunchError(NO_SHORTCUT)
+
+    def _game_command(self, game: Game, s) -> list:
+        """What sends a game to Battle.net: the typed command, else the setup of the running copy."""
+        if s.battlenet_launch_command:
+            return launcher.game_command(game, s)
+        try:
+            found = self.deps.recipe()
+        except Exception:
+            found = None
+        if not found:
+            raise launcher.LaunchError(
+                "Could not find the running Battle.net to send the game to. "
+                "Start Battle.net from Steam first, or enter a launch command in Settings.")
+        return recipe_mod.build_forward_command(found, game.product_code)
 
     def launch_battlenet(self) -> "str | None":
         try:
@@ -180,16 +189,12 @@ class Service:
         return False
 
     def play(self, product_code: str) -> "str | None":
-        s = self._with_command(self._settings())
+        s = self._settings()
         game = next((g for g in self._games(s) if g.product_code == product_code), None)
         if game is None:
             return f"Unknown game: {product_code}"
         if self._game_running(game):
             return None
-        try:
-            cmd = launcher.game_command(game, s)
-        except launcher.LaunchError as e:
-            return str(e)
         if not self._launcher_running():
             err = self.launch_battlenet()
             if err:
@@ -197,6 +202,10 @@ class Service:
             if not self._wait_for_launcher():
                 return (f"Battle.net did not start within {LAUNCHER_START_TIMEOUT_SECONDS} seconds."
                         f"{self._log_tail()}")
+        try:
+            cmd = self._game_command(game, s)  # after the launch: it copies the running Battle.net
+        except launcher.LaunchError as e:
+            return str(e)
         return self._start(cmd)
 
     def close_launcher(self) -> int:

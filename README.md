@@ -31,14 +31,16 @@ Helper**, then the **menu** button, then **Uninstall**), and install the new ZIP
 
 ## First-time setup
 
-The plugin finds your Battle.net install and installed games by itself. It
-reads the install made by NonSteamLaunchers or a similar tool, and uses
-Proton Experimental to start Battle.net.
+The plugin finds your installed games by itself, and starts Battle.net with
+the Battle.net shortcut already in your Steam library (for example the one
+NonSteamLaunchers made). It prefers a shortcut that doesn't also start a game.
+To send a game to Battle.net, it copies the exact Proton setup of the running
+Battle.net, so the Proton version always matches your prefix.
 
 1. Open Quick Access, then **Battle.net Helper**.
-2. In **Settings**, the panel says whether the launch command is automatic.
-   If it says none was found, enter a command that starts Battle.net and
-   accepts `--exec="launch wowf"`, then select **Save launch command**.
+2. In **Settings**, the panel names the Steam shortcut it will use. If it says
+   none was found, add Battle.net to Steam, or enter a launch command and
+   select **Save launch command**.
 3. Under **Games**, select **Play** next to the game you want.
 
 ## Known limits

@@ -1,6 +1,7 @@
 import pytest
 
 from bnet.games import Game
+from bnet.recipe import build_forward_command
 from bnet.service import Deps, Service
 from bnet.settings import Settings, load_settings, save_settings
 
@@ -24,7 +25,7 @@ class Fake:
         self.patch = patch
         self.downloading = downloading
         self.detected = []
-        self.suggested = ""
+        self.recipe = None
         self.shortcut = None
 
     def deps(self):
@@ -36,7 +37,7 @@ class Fake:
             downloading=lambda d: self.downloading,
             sleep=lambda s: None,
             detect=lambda: list(self.detected),
-            suggest=lambda: self.suggested,
+            recipe=lambda: self.recipe,
             shortcut=lambda: self.shortcut,
         )
 
@@ -69,7 +70,10 @@ def test_launch_reports_early_failure_with_log_tail(tmp_path):
 
 
 SHORTCUT = {"appid": 2569001334, "gameid": "11033776712943927296", "name": "Battle.net",
-            "exe": "x", "launch_options": ""}
+            "exe": "x", "launch_options": "", "starts_a_game": False}
+RECIPE = {"entry": "/r/_v2-entry-point", "proton": "/t/GE-Proton10-3/proton",
+          "exe": "/c/pfx/drive_c/Battle.net.exe", "compat": "/c", "steam_root": "/s"}
+NO_SHORTCUT = "No Battle.net shortcut found in Steam. Add one, or enter a launch command in Settings."
 
 
 def test_launch_battlenet_uses_the_steam_shortcut_when_found(tmp_path):
@@ -89,7 +93,7 @@ def test_typed_command_beats_the_steam_shortcut(tmp_path):
 def test_play_waits_for_the_launcher_before_sending_the_game(tmp_path):
     svc, fake = make(tmp_path, battlenet_launch_command="")
     fake.shortcut = SHORTCUT
-    fake.suggested = "env A=1 /p run x"
+    fake.recipe = RECIPE
     fake.detected = [WOWF]
     sleeps = []
 
@@ -101,13 +105,12 @@ def test_play_waits_for_the_launcher_before_sending_the_game(tmp_path):
     svc.deps.sleep = sleep
     assert svc.play("wowf") is None
     assert fake.started[0][0] == "steam"
-    assert fake.started[1] == ["env", "A=1", "/p", "run", "x", "--exec=launch wowf"]
+    assert fake.started[1] == build_forward_command(RECIPE, "wowf")
 
 
 def test_play_gives_up_if_the_launcher_never_appears(tmp_path):
     svc, fake = make(tmp_path, battlenet_launch_command="")
     fake.shortcut = SHORTCUT
-    fake.suggested = "env A=1 /p run x"
     fake.detected = [WOWF]
     err = svc.play("wowf")
     assert "did not start" in err
@@ -161,8 +164,8 @@ def test_play_unknown_product_returns_error(tmp_path):
 
 def test_missing_launch_command_returns_error_not_exception(tmp_path):
     svc, fake = make(tmp_path, battlenet_launch_command="")
-    assert svc.play("wow") == "Battle.net launch command is not set"
-    assert svc.launch_battlenet() == "Battle.net launch command is not set"
+    assert svc.play("wow") == NO_SHORTCUT
+    assert svc.launch_battlenet() == NO_SHORTCUT
     assert svc.get_status()["error"] is None
 
 
@@ -338,23 +341,39 @@ def test_tick_closes_launcher_for_detected_game(tmp_path):
     assert len(fake.closed) == 1
 
 
-def test_empty_command_falls_back_to_suggested_command(tmp_path):
+def test_game_is_sent_with_the_setup_copied_from_the_running_battlenet(tmp_path):
     svc, fake = make(tmp_path, battlenet_launch_command="")
-    fake.suggested = 'env A=1 "/p q/proton" run x'
+    fake.recipe = RECIPE
     fake.detected = [WOWF]
     fake.running.add("Battle.net.exe")
     assert svc.play("wowf") is None
-    assert fake.started == [["env", "A=1", "/p q/proton", "run", "x", "--exec=launch wowf"]]
+    assert fake.started == [build_forward_command(RECIPE, "wowf")]
     st = svc.get_status()
-    assert st["launch_command"] == "" and st["suggested_command"] == fake.suggested
+    assert st["launch_command"] == ""
 
 
-def test_typed_command_wins_over_suggestion(tmp_path):
+def test_typed_command_wins_over_the_copied_setup(tmp_path):
     svc, fake = make(tmp_path)
-    fake.suggested = "env A=1 x"
+    fake.recipe = RECIPE
     fake.running.add("Battle.net.exe")
     svc.play("wow")
     assert fake.started[0][0] == "/opt/bnet.sh"
+
+
+def test_no_running_battlenet_to_copy_gives_a_clear_error(tmp_path):
+    svc, fake = make(tmp_path, battlenet_launch_command="")
+    fake.detected = [WOWF]
+    fake.running.add("Battle.net.exe")  # up, but Steam's launch command can't be found
+    err = svc.play("wowf")
+    assert "running Battle.net" in err
+    assert fake.started == []
+
+
+def test_status_names_the_shortcut_and_whether_it_starts_a_game(tmp_path):
+    svc, fake = make(tmp_path, battlenet_launch_command="")
+    assert svc.get_status()["shortcut"] is None
+    fake.shortcut = dict(SHORTCUT, starts_a_game=True)
+    assert svc.get_status()["shortcut"] == {"name": "Battle.net", "starts_a_game": True}
 
 
 def test_close_launcher_returns_count(tmp_path):

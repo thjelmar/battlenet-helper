@@ -125,9 +125,10 @@ function Content() {
         <PanelSectionRow>
           {status.launch_command
             ? "Using your launch command."
-            : status.suggested_command
-              ? "Launch command: automatic (found your Battle.net install)."
-              : "Launch command: none found. Enter one below."}
+            : status.shortcut
+              ? `Starts Battle.net with your Steam shortcut "${status.shortcut.name}"` +
+                (status.shortcut.starts_a_game ? " (it also starts a game)." : ".")
+              : "No Battle.net shortcut found in Steam. Enter a launch command below."}
         </PanelSectionRow>
         <PanelSectionRow>
           <TextField
