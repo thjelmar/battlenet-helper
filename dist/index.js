@@ -83,6 +83,8 @@ function FaGamepad (props) {
   return GenIcon({"attr":{"viewBox":"0 0 640 512"},"child":[{"tag":"path","attr":{"d":"M480.07 96H160a160 160 0 1 0 114.24 272h91.52A160 160 0 1 0 480.07 96zM248 268a12 12 0 0 1-12 12h-52v52a12 12 0 0 1-12 12h-24a12 12 0 0 1-12-12v-52H84a12 12 0 0 1-12-12v-24a12 12 0 0 1 12-12h52v-52a12 12 0 0 1 12-12h24a12 12 0 0 1 12 12v52h52a12 12 0 0 1 12 12zm216 76a40 40 0 1 1 40-40 40 40 0 0 1-40 40zm64-96a40 40 0 1 1 40-40 40 40 0 0 1-40 40z"},"child":[]}]})(props);
 }
 
+const checkUpdate = callable("check_update");
+const installUpdate = callable("install_update");
 const getStatus = callable("get_status");
 const launchBattlenet = callable("launch_battlenet");
 const play = callable("play");
@@ -99,7 +101,16 @@ const PATCH_TEXT = {
     downloading: "downloading",
     unknown: "patch status unknown",
 };
+// Build numbers look like 202612211530 (year, month, day, hour, minute).
+function formatBuild(build) {
+    const s = String(build);
+    if (s.length !== 12)
+        return build ? `build ${s}` : "unknown (installed by hand)";
+    return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)} ${s.slice(8, 10)}:${s.slice(10, 12)}`;
+}
 function Content() {
+    const [update, setUpdate] = SP_REACT.useState(null);
+    const [busy, setBusy] = SP_REACT.useState(false);
     const [status, setStatus] = SP_REACT.useState(null);
     const [message, setMessage] = SP_REACT.useState(null);
     const [command, setCommand] = SP_REACT.useState("");
@@ -137,7 +148,19 @@ function Content() {
                             } }) })] }), SP_JSX.jsx(DFL.PanelSection, { title: "Games", children: status.games.map((g) => (SP_JSX.jsxs(DFL.PanelSectionRow, { children: [SP_JSX.jsxs(DFL.ButtonItem, { layout: "below", description: `${g.running ? "running" : "not running"}, ${PATCH_TEXT[g.patch]}`, onClick: () => run(() => play(g.product_code)), children: ["Play ", g.name] }), g.product_code !== "wow" && (SP_JSX.jsxs(DFL.ButtonItem, { layout: "below", onClick: async () => {
                                 await removeGame(g.product_code);
                                 refresh();
-                            }, children: ["Remove ", g.name] }))] }, g.product_code))) }), SP_JSX.jsxs(DFL.PanelSection, { title: "Settings", children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: status.launch_command
+                            }, children: ["Remove ", g.name] }))] }, g.product_code))) }), SP_JSX.jsxs(DFL.PanelSection, { title: "Updates", children: [SP_JSX.jsxs(DFL.PanelSectionRow, { children: ["Installed version: ", formatBuild(status.installed_build)] }), update && SP_JSX.jsx(DFL.PanelSectionRow, { children: update.message }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", disabled: busy, onClick: async () => {
+                                setBusy(true);
+                                const r = await checkUpdate();
+                                setUpdate(r);
+                                setBusy(false);
+                                toaster.toast({ title: "Battle.net Helper", body: r.message });
+                            }, children: "Check for update" }) }), update?.update_available && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", disabled: busy, onClick: async () => {
+                                setBusy(true);
+                                const r = await installUpdate();
+                                setUpdate(r);
+                                setBusy(false);
+                                toaster.toast({ title: "Battle.net Helper", body: r.message });
+                            }, children: "Install update" }) }))] }), SP_JSX.jsxs(DFL.PanelSection, { title: "Settings", children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: status.launch_command
                             ? "Using your launch command."
                             : status.shortcut
                                 ? `Starts Battle.net with your Steam shortcut "${status.shortcut.name}"` +

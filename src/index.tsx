@@ -11,8 +11,11 @@ import { useCallback, useEffect, useState } from "react";
 import { FaGamepad } from "react-icons/fa";
 import {
   Status,
+  UpdateResult,
   addGame,
+  checkUpdate,
   closeLauncher,
+  installUpdate,
   getStatus,
   launchBattlenet,
   play,
@@ -29,7 +32,16 @@ const PATCH_TEXT: Record<string, string> = {
   unknown: "patch status unknown",
 };
 
+// Build numbers look like 202612211530 (year, month, day, hour, minute).
+function formatBuild(build: number): string {
+  const s = String(build);
+  if (s.length !== 12) return build ? `build ${s}` : "unknown (installed by hand)";
+  return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)} ${s.slice(8, 10)}:${s.slice(10, 12)}`;
+}
+
 function Content() {
+  const [update, setUpdate] = useState<UpdateResult | null>(null);
+  const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [command, setCommand] = useState("");
@@ -119,6 +131,43 @@ function Content() {
             )}
           </PanelSectionRow>
         ))}
+      </PanelSection>
+
+      <PanelSection title="Updates">
+        <PanelSectionRow>Installed version: {formatBuild(status.installed_build)}</PanelSectionRow>
+        {update && <PanelSectionRow>{update.message}</PanelSectionRow>}
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              const r = await checkUpdate();
+              setUpdate(r);
+              setBusy(false);
+              toaster.toast({ title: "Battle.net Helper", body: r.message });
+            }}
+          >
+            Check for update
+          </ButtonItem>
+        </PanelSectionRow>
+        {update?.update_available && (
+          <PanelSectionRow>
+            <ButtonItem
+              layout="below"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                const r = await installUpdate();
+                setUpdate(r);
+                setBusy(false);
+                toaster.toast({ title: "Battle.net Helper", body: r.message });
+              }}
+            >
+              Install update
+            </ButtonItem>
+          </PanelSectionRow>
+        )}
       </PanelSection>
 
       <PanelSection title="Settings">

@@ -4,7 +4,7 @@ from typing import Callable
 
 import os
 
-from . import detect, launcher, procs, sample, shortcuts
+from . import detect, launcher, procs, sample, shortcuts, updater
 from . import patch as patch_mod
 from . import recipe as recipe_mod
 from .games import Game, all_games
@@ -16,7 +16,19 @@ LAUNCHER_START_TIMEOUT_SECONDS = 60
 NO_SHORTCUT = "No Battle.net shortcut found in Steam. Add one, or enter a launch command in Settings."
 
 
-def make_deps(log_path: str) -> "Deps":
+def diagnostics(plugin_dir: str) -> str:
+    """Facts that decide whether the plugin can update itself."""
+    lines = [f"plugin_dir: {plugin_dir}", f"installed_build: {updater.installed_build(plugin_dir)}"]
+    try:
+        lines.append(f"running as uid: {os.getuid()}")
+        lines.append(f"plugin folder owner uid: {os.stat(plugin_dir).st_uid}")
+    except (AttributeError, OSError) as e:
+        lines.append(f"owner check failed: {e}")
+    lines.append(f"plugin folder writable: {os.access(plugin_dir, os.W_OK)}")
+    return "\n".join(lines) + "\n"
+
+
+def make_deps(log_path: str, plugin_dir: str = "") -> "Deps":
     """The real dependencies, with program output and the sample both using log_path."""
     home = os.path.expanduser("~")
     return Deps(
@@ -24,8 +36,10 @@ def make_deps(log_path: str) -> "Deps":
         collect=lambda: sample.collect_sample(
             sample.default_roots(home), os.path.join(home, "bnet-sample.zip"),
             extra_files={"launch.log": log_path},
-            extra_text={"shortcuts.txt": "\n".join(
-                repr(s) for s in shortcuts.find_battlenet_shortcuts()) + "\n"}),
+            extra_text={
+                "shortcuts.txt": "\n".join(repr(s) for s in shortcuts.find_battlenet_shortcuts()) + "\n",
+                "diagnostics.txt": diagnostics(plugin_dir),
+            }),
     )
 
 
@@ -66,6 +80,7 @@ class Deps:
     sleep: Callable = time.sleep
     collect: Callable = _default_collect
     detect: Callable = _default_detect
+    http_get: Callable = updater._http_get
     recipe: Callable = recipe_mod.find_recipe
     shortcut: Callable = shortcuts.find_battlenet_shortcut
 
@@ -73,11 +88,13 @@ class Deps:
 class Service:
     """Back end logic. Every public method returns plain data and never raises."""
 
-    def __init__(self, settings_path: str, data_dir: str, deps: Deps = None, log_path: str = None):
+    def __init__(self, settings_path: str, data_dir: str, deps: Deps = None, log_path: str = None,
+                 plugin_dir: str = None):
         self.settings_path = settings_path
         self.data_dir = data_dir
         self.deps = deps or Deps()
         self.log_path = log_path
+        self.plugin_dir = plugin_dir or ""
         self._handled: set = set()  # games whose launcher close was already dealt with
 
     def _settings(self):
@@ -110,6 +127,7 @@ class Service:
                 "launcher_running": self._launcher_running(),
                 "auto_close": s.auto_close_launcher,
                 "launch_command": s.battlenet_launch_command,
+                "installed_build": updater.installed_build(self.plugin_dir),
                 "shortcut": ({"name": shortcut["name"], "starts_a_game": shortcut["starts_a_game"]}
                              if shortcut else None),
                 "games": [
@@ -125,7 +143,7 @@ class Service:
             }
         except Exception as e:  # status must never crash the panel
             return {"launcher_running": False, "auto_close": True, "launch_command": "",
-                    "shortcut": None, "games": [], "error": str(e)}
+                    "installed_build": 0, "shortcut": None, "games": [], "error": str(e)}
 
     def _start(self, cmd) -> "str | None":
         try:
@@ -216,6 +234,14 @@ class Service:
         s = self._settings()
         s.auto_close_launcher = bool(value)
         save_settings(self.settings_path, s)
+
+    def check_update(self) -> dict:
+        r = updater.check(self.plugin_dir, get=self.deps.http_get)
+        r.pop("info", None)
+        return r
+
+    def install_update(self) -> dict:
+        return updater.install(self.plugin_dir, get=self.deps.http_get)
 
     def save_sample(self) -> str:
         """Save a sample of Battle.net's data to ~/bnet-sample.zip. Returns a message."""

@@ -18,7 +18,8 @@ class Plugin:
             "~/.local/share/Steam/steamapps/compatdata"
         )  # refined once patch status is built (Task 4 follow-up)
         log_path = os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "launch.log")
-        self.service = Service(settings_path, data_dir, make_deps(log_path), log_path=log_path)
+        self.service = Service(settings_path, data_dir, make_deps(log_path, decky.DECKY_PLUGIN_DIR),
+                               log_path=log_path, plugin_dir=decky.DECKY_PLUGIN_DIR)
         self.watcher = asyncio.create_task(self._watch())
         decky.logger.info("Battle.net Helper started")
 
@@ -47,6 +48,12 @@ class Plugin:
 
     async def set_auto_close(self, value: bool) -> None:
         self.service.set_auto_close(value)
+
+    async def check_update(self) -> dict:
+        return await asyncio.to_thread(self.service.check_update)
+
+    async def install_update(self) -> dict:
+        return await asyncio.to_thread(self.service.install_update)
 
     async def save_sample(self) -> str:
         return await asyncio.to_thread(self.service.save_sample)

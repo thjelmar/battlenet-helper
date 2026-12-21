@@ -11,11 +11,22 @@ export type Status = {
   launcher_running: boolean;
   auto_close: boolean;
   launch_command: string;
+  installed_build: number;
   shortcut: { name: string; starts_a_game: boolean } | null;
   games: GameStatus[];
   error: string | null;
 };
 
+export type UpdateResult = {
+  ok: boolean;
+  message: string;
+  installed?: number;
+  latest?: number | null;
+  update_available?: boolean;
+};
+
+export const checkUpdate = callable<[], UpdateResult>("check_update");
+export const installUpdate = callable<[], UpdateResult>("install_update");
 export const getStatus = callable<[], Status>("get_status");
 export const launchBattlenet = callable<[], string | null>("launch_battlenet");
 export const play = callable<[code: string], string | null>("play");

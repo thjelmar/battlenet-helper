@@ -57,7 +57,8 @@ def make(tmp_path, fake=None, **settings):
     base = dict(battlenet_launch_command="/opt/bnet.sh")
     base.update(settings)
     save_settings(path, Settings(**base))
-    return Service(path, str(tmp_path), fake.deps(), log_path=str(tmp_path / "launch.log")), fake
+    return Service(path, str(tmp_path), fake.deps(), log_path=str(tmp_path / "launch.log"),
+                   plugin_dir=str(tmp_path / "plugin")), fake
 
 
 def test_launch_reports_early_failure_with_log_tail(tmp_path):
@@ -374,6 +375,32 @@ def test_status_names_the_shortcut_and_whether_it_starts_a_game(tmp_path):
     assert svc.get_status()["shortcut"] is None
     fake.shortcut = dict(SHORTCUT, starts_a_game=True)
     assert svc.get_status()["shortcut"] == {"name": "Battle.net", "starts_a_game": True}
+
+
+def test_check_update_uses_the_injected_download_and_hides_internals(tmp_path):
+    svc, fake = make(tmp_path)
+    svc.deps.http_get = lambda url: b'{"build": 5, "url": "x", "sha256": "y"}'
+    r = svc.check_update()
+    assert r["update_available"] is True and r["latest"] == 5
+    assert "info" not in r
+
+
+def test_check_update_and_install_update_never_raise(tmp_path):
+    svc, fake = make(tmp_path)
+
+    def boom(url):
+        raise OSError("offline")
+
+    svc.deps.http_get = boom
+    assert svc.check_update()["ok"] is False
+    assert svc.install_update()["ok"] is False
+
+
+def test_status_includes_the_installed_build(tmp_path):
+    svc, fake = make(tmp_path)
+    (tmp_path / "plugin").mkdir()
+    (tmp_path / "plugin" / "version.json").write_text('{"build": 42}')
+    assert svc.get_status()["installed_build"] == 42
 
 
 def test_close_launcher_returns_count(tmp_path):
