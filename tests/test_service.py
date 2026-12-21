@@ -465,3 +465,39 @@ def test_only_games_added_by_hand_are_marked_custom(tmp_path):
     games = {g["product_code"]: g for g in svc.get_status()["games"]}
     assert games["wowf"]["custom"] is False
     assert games["mine"]["custom"] is True
+
+
+def test_play_waits_for_battlenet_to_be_ready_before_sending(tmp_path):
+    svc, fake = make(tmp_path, battlenet_launch_command="")
+    fake.shortcut, fake.recipe, fake.detected = SHORTCUT, RECIPE, [WOWF]
+    polls = []
+    sleeps = []
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        if len(sleeps) == 2:
+            fake.running.add("Battle.net.exe")  # the process appears, but is not ready yet
+
+    svc.deps.sleep = sleep
+    svc.deps.ready = lambda since: (polls.append(1), len(polls) >= 3)[1]
+    assert svc.play("wowf") is None
+    assert len(polls) == 3 and fake.started[-1] == build_forward_command(RECIPE, "wowf")
+
+
+def test_play_sends_again_once_if_the_game_did_not_start(tmp_path):
+    svc, fake = make(tmp_path, battlenet_launch_command="")
+    fake.shortcut, fake.recipe, fake.detected = SHORTCUT, RECIPE, [WOWF]
+    fake.running.add("Battle.net.exe")
+    svc.deps.launched = lambda since: False
+    assert svc.play("wowf") is None
+    sends = [c for c in fake.started if c == build_forward_command(RECIPE, "wowf")]
+    assert len(sends) == 2
+
+
+def test_play_sends_once_if_the_game_started(tmp_path):
+    svc, fake = make(tmp_path, battlenet_launch_command="")
+    fake.shortcut, fake.recipe, fake.detected = SHORTCUT, RECIPE, [WOWF]
+    fake.running.add("Battle.net.exe")
+    svc.deps.launched = lambda since: True
+    assert svc.play("wowf") is None
+    assert len([c for c in fake.started if c == build_forward_command(RECIPE, "wowf")]) == 1

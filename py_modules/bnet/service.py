@@ -8,6 +8,7 @@ import bnet_boot
 
 from . import detect, launcher, procs, sample, shortcuts, updater
 from . import patch as patch_mod
+from . import ready as ready_mod
 from . import recipe as recipe_mod
 from .games import Game, all_games
 from .settings import load_settings, save_settings
@@ -15,6 +16,8 @@ from .settings import load_settings, save_settings
 LAUNCHER_START_WAIT_SECONDS = 5
 EARLY_EXIT_WAIT_SECONDS = 3
 LAUNCHER_START_TIMEOUT_SECONDS = 60
+LAUNCHER_READY_TIMEOUT_SECONDS = 60
+GAME_START_CHECK_SECONDS = 20
 NO_SHORTCUT = "No Battle.net shortcut found in Steam. Add one, or enter a launch command in Settings."
 
 
@@ -52,7 +55,10 @@ def make_deps(log_path: str, plugin_dir: str = "", overlay_dir: str = "") -> "De
                 result["message"] += f" and copied it to {synced}"
         return result
 
-    return Deps(start=lambda cmd: launcher.start(cmd, log_path=log_path), collect=collect)
+    roots = sample.default_roots(home)
+    return Deps(start=lambda cmd: launcher.start(cmd, log_path=log_path), collect=collect,
+                ready=lambda since: ready_mod.launcher_ready(roots, since),
+                launched=lambda since: ready_mod.game_launched(roots, since))
 
 
 def _default_pids(names):
@@ -90,6 +96,8 @@ class Deps:
     patch: Callable = patch_mod.patch_state
     downloading: Callable = patch_mod.is_downloading
     sleep: Callable = time.sleep
+    ready: Callable = lambda since: True      # Battle.net's main window is up
+    launched: Callable = lambda since: True   # Battle.net started a game
     collect: Callable = _default_collect
     detect: Callable = _default_detect
     http_get: Callable = updater._http_get
@@ -231,17 +239,35 @@ class Service:
         if self._game_running(game):
             return None
         if not self._launcher_running():
+            since = time.time()
             err = self.launch_battlenet()
             if err:
                 return err
             if not self._wait_for_launcher():
                 return (f"Battle.net did not start within {LAUNCHER_START_TIMEOUT_SECONDS} seconds."
                         f"{self._log_tail()}")
+            self._wait_until_ready(since)
         try:
             cmd = self._game_command(game, s)  # after the launch: it copies the running Battle.net
         except launcher.LaunchError as e:
             return str(e)
+        sent_at = time.time()
+        err = self._start(cmd)
+        if err:
+            return err
+        # A command that arrives too early only selects the game. If it didn't start, send it once more.
+        for _ in range(GAME_START_CHECK_SECONDS):
+            if self.deps.launched(sent_at) or self._game_running(game):
+                return None
+            self.deps.sleep(1)
         return self._start(cmd)
+
+    def _wait_until_ready(self, since: float) -> None:
+        for _ in range(LAUNCHER_READY_TIMEOUT_SECONDS):
+            if self.deps.ready(since):
+                self.deps.sleep(1)
+                return
+            self.deps.sleep(1)
 
     def close_launcher(self) -> int:
         names = [n for g in self._games(self._settings()) for n in g.process_names]
