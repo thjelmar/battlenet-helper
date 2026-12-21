@@ -1,9 +1,10 @@
 """Collect a small sample of Battle.net's local data for the plugin's builder.
 
-Copies only product.db, a list of file names and sizes, and the running
-Battle.net/WoW programs. It never copies Battle.net.config (it can hold a
+Copies only product.db, a list of file names and sizes, the running
+Battle.net/WoW programs, and the launch-related lines of Battle.net's log. It never copies Battle.net.config (it can hold a
 saved account name), and it skips the Windows user and system folders.
 """
+import glob
 import os
 import zipfile
 
@@ -64,6 +65,42 @@ def _tail(path: str, max_bytes: int = 200_000):
         return None
 
 
+LOG_KEYWORDS = ("exec", "launch", "command line", "commandline", "argv", "argument", "wowf")
+MAX_LOG_LINES = 400
+MAX_LINE_CHARS = 300
+
+
+def _client_log_paths(roots: list) -> list:
+    """The newest Battle.net client logs inside any Proton prefix under the roots."""
+    found = []
+    for root in roots:
+        for pattern in ("*/pfx/drive_c/users/*/AppData/Local/Battle.net/Logs/*.log",
+                        "*/pfx/drive_c/ProgramData/Battle.net/Logs/*.log"):
+            found.extend(glob.glob(os.path.join(root, pattern)))
+    found.sort(key=lambda p: os.path.getmtime(p), reverse=True)
+    return found[:3]
+
+
+def client_log_text(roots: list) -> str:
+    """Only the log lines about launching, without lines that could hold an email address.
+    The rest of the client's log is left out on purpose."""
+    paths = _client_log_paths(roots)
+    if not paths:
+        return "No Battle.net client logs found.\n"
+    out = []
+    for path in paths:
+        out.append(f"=== {os.path.basename(path)}")
+        data = _tail(path)
+        for line in (data or b"").decode("utf-8", errors="replace").splitlines():
+            low = line.lower()
+            if "@" in line or not any(k in low for k in LOG_KEYWORDS):
+                continue
+            out.append(line.strip()[:MAX_LINE_CHARS])
+            if len(out) >= MAX_LOG_LINES:
+                return "\n".join(out) + "\n"
+    return "\n".join(out) + "\n"
+
+
 def collect_sample(roots: list, out_zip: str, proc_root: str = "/proc", extra_files=None,
                    extra_text=None) -> dict:
     """extra_files maps a name inside the zip to a file path (missing files are skipped).
@@ -80,6 +117,7 @@ def collect_sample(roots: list, out_zip: str, proc_root: str = "/proc", extra_fi
                 z.writestr(f"{folder}/agent-files.txt", _file_list(os.path.dirname(db)))
             cmds = procs.matching_cmdlines(PROCESS_PATTERNS, proc_root)
             z.writestr(f"{TOP}/processes.txt", "\n".join(cmds) + "\n")
+            z.writestr(f"{TOP}/client-log-launch-lines.txt", client_log_text(roots))
             for name, text in (extra_text or {}).items():
                 z.writestr(f"{TOP}/{name}", text)
             for name, path in (extra_files or {}).items():

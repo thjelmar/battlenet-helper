@@ -105,3 +105,36 @@ def test_copy_to_sync_folder_returns_none_without_a_folder_or_on_error(tmp_path)
     z.write_bytes(b"zip")
     assert copy_to_sync_folder(str(z), [str(tmp_path / "nope")]) is None
     assert copy_to_sync_folder(str(tmp_path / "missing.zip"), [str(tmp_path)]) is None
+
+
+def _make_logs(tmp_path):
+    prefix = tmp_path / "compatdata" / "NonSteamLaunchers" / "pfx" / "drive_c"
+    logs = prefix / "users" / "steamuser" / "AppData" / "Local" / "Battle.net" / "Logs"
+    logs.mkdir(parents=True)
+    return tmp_path / "compatdata", logs
+
+
+def test_filtered_client_log_keeps_only_launch_lines_and_drops_emails(tmp_path):
+    from bnet.sample import client_log_text
+    root, logs = _make_logs(tmp_path)
+    (logs / "battle.net-1.log").write_text(
+        "boring line\n"
+        "Command line: --exec=launch wowf\n"
+        "user someone@example.com started launch\n"
+        "Launching product wowf now\n"
+        "another boring line\n")
+    text = client_log_text([str(root)])
+    assert "--exec=launch wowf" in text and "Launching product wowf" in text
+    assert "boring" not in text and "@" not in text
+
+
+def test_filtered_client_log_says_so_when_there_are_no_logs(tmp_path):
+    from bnet.sample import client_log_text
+    assert "No Battle.net client logs" in client_log_text([str(tmp_path)])
+
+
+def test_filtered_client_log_caps_the_size(tmp_path):
+    from bnet.sample import client_log_text
+    root, logs = _make_logs(tmp_path)
+    (logs / "battle.net-1.log").write_text("launch line\n" * 5000)
+    assert len(client_log_text([str(root)]).splitlines()) <= 410
