@@ -33,7 +33,9 @@ KNOWN = {
 
 
 # uid -> the product code Battle.net uses in "--exec=launch <code>" (seen in its own log).
-EXEC_CODES = {"wowf": "WoWF"}
+# WoWF is confirmed on a Deck. The others are the codes Battle.net's log lists for these games
+# (Fen = Diablo IV, WTCG = Hearthstone, WoWC = WoW Classic) and are not yet confirmed.
+EXEC_CODES = {"wowf": "WoWF", "fenris": "Fen", "hs_beta": "WTCG", "wow_classic_anniversary": "WoWC"}
 
 
 def _varint(b: bytes, i: int):
