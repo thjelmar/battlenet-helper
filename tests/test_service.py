@@ -415,3 +415,26 @@ def test_game_is_sent_using_its_launch_code(tmp_path):
     fake.running.add("Battle.net.exe")
     assert svc.play("wowf") is None
     assert fake.started == [build_forward_command(RECIPE, "WoWF")]
+
+
+def test_status_and_update_check_use_the_saved_overlay_build(tmp_path):
+    import json
+    svc, fake = make(tmp_path)
+    (tmp_path / "plugin").mkdir()
+    (tmp_path / "plugin" / "version.json").write_text('{"build": 10}')
+    overlay = tmp_path / "overlay"
+    (overlay / "12").mkdir(parents=True)
+    (overlay / "12" / ".ok").write_text("")
+    (overlay / "current.json").write_text(json.dumps({"build": 12}))
+    svc.overlay_dir = str(overlay)
+    svc.deps.http_get = lambda url: b'{"build": 12, "url": "x", "sha256": "y"}'
+    assert svc.get_status()["installed_build"] == 12
+    assert svc.check_update()["update_available"] is False
+
+
+def test_install_update_without_an_overlay_folder_returns_a_message_not_an_error(tmp_path):
+    svc, fake = make(tmp_path)
+    svc.overlay_dir = None
+    svc.deps.http_get = lambda url: b'{"build": 99, "url": "https://raw.githubusercontent.com/thjelmar/battlenet-helper/main/x.zip", "sha256": "y"}'
+    r = svc.install_update()
+    assert r["ok"] is False and "by hand" in r["message"].lower()

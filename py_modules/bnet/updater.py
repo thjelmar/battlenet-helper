@@ -1,9 +1,11 @@
 """Check for and install a newer copy of this plugin.
 
 The plugin downloads only from ALLOWED_PREFIX (this project's GitHub repo),
-checks the download against a SHA-256 checksum, accepts only files inside the
-"Battle.net Helper" folder, and stages every file before replacing any.
-Decky keeps running the old code until it's restarted.
+checks the download against a SHA-256 checksum and accepts only files inside the
+"Battle.net Helper" folder. Decky's plugin folder belongs to root, so the new
+Python code is saved in an "overlay" folder instead (see bnet_boot.py) and is
+used after the next restart. Files outside py_modules (main.py, the panel) can't
+be updated this way, and the message says so when an update changes them.
 Nothing here raises: problems come back as {"ok": False, "message": ...}.
 """
 import hashlib
@@ -12,12 +14,16 @@ import json
 import os
 import ssl
 import urllib.request
+import shutil
 import zipfile
+
+import bnet_boot
 
 ALLOWED_PREFIX = "https://raw.githubusercontent.com/thjelmar/battlenet-helper/main/"
 LATEST_URL = ALLOWED_PREFIX + "release/latest.json"
 FOLDER = "Battle.net Helper"
 REQUIRED = ("main.py", "plugin.json", "version.json")
+OUTSIDE_FILES = ("main.py", "plugin.json", "dist/index.js")
 MAX_BYTES = 20_000_000
 
 
@@ -52,8 +58,13 @@ def installed_build(plugin_dir: str) -> int:
         return 0
 
 
-def check(plugin_dir: str, get=_http_get, url: str = LATEST_URL) -> dict:
-    installed = installed_build(plugin_dir)
+def effective_build(plugin_dir: str, overlay_dir) -> int:
+    """The newest build whose Python code is in use: the installed one or a saved update."""
+    return max(installed_build(plugin_dir), bnet_boot.overlay_build(overlay_dir))
+
+
+def check(plugin_dir: str, overlay_dir, get=_http_get, url: str = LATEST_URL) -> dict:
+    installed = effective_build(plugin_dir, overlay_dir)
     try:
         info = json.loads(get(url))
         latest = int(info["build"])
@@ -70,7 +81,7 @@ def _fail(message: str) -> dict:
 
 
 def _checked_names(z: zipfile.ZipFile, build: int):
-    """The files to install, or raises ValueError if the zip isn't what we expect."""
+    """The files in the update, or raises ValueError if the zip isn't what we expect."""
     names = []
     total = 0
     for info in z.infolist():
@@ -86,14 +97,76 @@ def _checked_names(z: zipfile.ZipFile, build: int):
     for required in REQUIRED:
         if f"{FOLDER}/{required}" not in names:
             raise ValueError(f"the update is missing {required}")
+    if f"{FOLDER}/py_modules/bnet/service.py" not in names:
+        raise ValueError("the update is missing the plugin's Python code")
     if int(json.loads(z.read(f"{FOLDER}/version.json"))["build"]) != build:
         raise ValueError("the update's version doesn't match what was announced")
     return names
 
 
-def install(plugin_dir: str, get=_http_get, url: str = LATEST_URL,
-            writable=lambda p: os.access(p, os.W_OK)) -> dict:
-    result = check(plugin_dir, get, url)
+def _can_write(path) -> bool:
+    if not path:
+        return False
+    try:
+        os.makedirs(path, exist_ok=True)
+    except OSError:
+        return False
+    return os.access(path, os.W_OK)
+
+
+def _changed_outside_overlay(z: zipfile.ZipFile, plugin_dir: str) -> list:
+    """Files that an overlay can't replace but that this update changes."""
+    changed = []
+    for rel in OUTSIDE_FILES:
+        try:
+            new = z.read(f"{FOLDER}/{rel}")
+        except KeyError:
+            continue
+        try:
+            with open(os.path.join(plugin_dir, *rel.split("/")), "rb") as f:
+                old = f.read()
+        except OSError:
+            old = None
+        if new != old:
+            changed.append(rel)
+    return changed
+
+
+def _save_overlay(z: zipfile.ZipFile, names: list, overlay_dir: str, build: int) -> None:
+    staging = os.path.join(overlay_dir, f"staging-{build}")
+    shutil.rmtree(staging, ignore_errors=True)
+    try:
+        for name in names:
+            if not name.startswith(f"{FOLDER}/py_modules/"):
+                continue
+            dest = os.path.join(staging, *name[len(FOLDER) + 1:].split("/"))
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(dest, "wb") as f:
+                f.write(z.read(name))
+        with open(os.path.join(staging, ".ok"), "w", encoding="utf-8") as f:
+            f.write("")
+        target = os.path.join(overlay_dir, str(build))
+        shutil.rmtree(target, ignore_errors=True)
+        os.replace(staging, target)
+    except Exception:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+    pointer = os.path.join(overlay_dir, "current.json")
+    with open(pointer + ".tmp", "w", encoding="utf-8") as f:
+        json.dump({"build": build}, f)
+    os.replace(pointer + ".tmp", pointer)
+
+
+def _prune(overlay_dir: str, keep: set) -> None:
+    """Remove saved copies other than the ones to keep (only folders named by build number)."""
+    for entry in os.listdir(overlay_dir):
+        if entry.isdigit() and int(entry) not in keep:
+            shutil.rmtree(os.path.join(overlay_dir, entry), ignore_errors=True)
+
+
+def install(plugin_dir: str, overlay_dir: str, get=_http_get, url: str = LATEST_URL,
+            writable=_can_write) -> dict:
+    result = check(plugin_dir, overlay_dir, get, url)
     if not result["ok"]:
         return _fail(result["message"])
     if not result["update_available"]:
@@ -102,33 +175,24 @@ def install(plugin_dir: str, get=_http_get, url: str = LATEST_URL,
     zip_url = str(info.get("url", ""))
     if not zip_url.startswith(ALLOWED_PREFIX):
         return _fail("The update points somewhere unexpected, so I didn't download it.")
-    if not writable(plugin_dir):
-        return _fail("This plugin can't change its own files here. "
+    if not writable(overlay_dir):
+        return _fail("This plugin has nowhere it can save an update. "
                      "Install the new ZIP by hand (Decky settings, Developer, Install Plugin from ZIP).")
     try:
         data = get(zip_url)
         if hashlib.sha256(data).hexdigest() != str(info.get("sha256", "")).lower():
             return _fail("The download did not match its checksum, so I didn't install it.")
+        build = int(info["build"])
+        previous = bnet_boot.overlay_build(overlay_dir)
         with zipfile.ZipFile(io.BytesIO(data)) as z:
-            names = _checked_names(z, int(info["build"]))
-            staged = []
-            try:
-                for name in names:
-                    dest = os.path.join(plugin_dir, *name[len(FOLDER) + 1:].split("/"))
-                    os.makedirs(os.path.dirname(dest), exist_ok=True)
-                    with open(dest + ".new", "wb") as f:
-                        f.write(z.read(name))
-                    staged.append(dest)
-                for dest in staged:
-                    os.replace(dest + ".new", dest)
-            except Exception:
-                for dest in staged:
-                    try:
-                        os.remove(dest + ".new")
-                    except OSError:
-                        pass
-                raise
+            names = _checked_names(z, build)
+            changed = _changed_outside_overlay(z, plugin_dir)
+            _save_overlay(z, names, overlay_dir, build)
+        _prune(overlay_dir, {build, previous})
     except Exception as e:
         return _fail(f"Could not install the update: {e}")
-    return {"ok": True, "message": f"Updated to build {result['latest']}. "
-                                   "Restart your Steam Deck (or Decky Loader) to start using it."}
+    message = f"Updated to build {build}. Restart Decky Loader (or your Steam Deck) to start using it."
+    if changed:
+        message += (f" This update also changes {', '.join(changed)}, which can't be updated here. "
+                    "Install the ZIP by hand to get those changes.")
+    return {"ok": True, "message": message}

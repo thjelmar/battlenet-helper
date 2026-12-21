@@ -16,19 +16,22 @@ LAUNCHER_START_TIMEOUT_SECONDS = 60
 NO_SHORTCUT = "No Battle.net shortcut found in Steam. Add one, or enter a launch command in Settings."
 
 
-def diagnostics(plugin_dir: str) -> str:
+def diagnostics(plugin_dir: str, overlay_dir: str = "") -> str:
     """Facts that decide whether the plugin can update itself."""
-    lines = [f"plugin_dir: {plugin_dir}", f"installed_build: {updater.installed_build(plugin_dir)}"]
+    lines = [f"plugin_dir: {plugin_dir}", f"installed_build: {updater.installed_build(plugin_dir)}",
+             f"overlay_dir: {overlay_dir}",
+             f"build in use (installed or saved update): {updater.effective_build(plugin_dir, overlay_dir)}"]
     try:
         lines.append(f"running as uid: {os.getuid()}")
         lines.append(f"plugin folder owner uid: {os.stat(plugin_dir).st_uid}")
     except (AttributeError, OSError) as e:
         lines.append(f"owner check failed: {e}")
     lines.append(f"plugin folder writable: {os.access(plugin_dir, os.W_OK)}")
+    lines.append(f"overlay folder writable: {updater._can_write(overlay_dir)}")
     return "\n".join(lines) + "\n"
 
 
-def make_deps(log_path: str, plugin_dir: str = "") -> "Deps":
+def make_deps(log_path: str, plugin_dir: str = "", overlay_dir: str = "") -> "Deps":
     """The real dependencies, with program output and the sample both using log_path."""
     home = os.path.expanduser("~")
 
@@ -38,7 +41,7 @@ def make_deps(log_path: str, plugin_dir: str = "") -> "Deps":
             extra_files={"launch.log": log_path},
             extra_text={
                 "shortcuts.txt": "\n".join(repr(s) for s in shortcuts.find_battlenet_shortcuts()) + "\n",
-                "diagnostics.txt": diagnostics(plugin_dir),
+                "diagnostics.txt": diagnostics(plugin_dir, overlay_dir),
             })
         if result.get("ok"):
             synced = sample.copy_to_sync_folder(result["path"], [os.path.join(home, "Sync")])
@@ -95,12 +98,13 @@ class Service:
     """Back end logic. Every public method returns plain data and never raises."""
 
     def __init__(self, settings_path: str, data_dir: str, deps: Deps = None, log_path: str = None,
-                 plugin_dir: str = None):
+                 plugin_dir: str = None, overlay_dir: str = None):
         self.settings_path = settings_path
         self.data_dir = data_dir
         self.deps = deps or Deps()
         self.log_path = log_path
         self.plugin_dir = plugin_dir or ""
+        self.overlay_dir = overlay_dir
         self._handled: set = set()  # games whose launcher close was already dealt with
 
     def _settings(self):
@@ -133,7 +137,7 @@ class Service:
                 "launcher_running": self._launcher_running(),
                 "auto_close": s.auto_close_launcher,
                 "launch_command": s.battlenet_launch_command,
-                "installed_build": updater.installed_build(self.plugin_dir),
+                "installed_build": updater.effective_build(self.plugin_dir, self.overlay_dir),
                 "shortcut": ({"name": shortcut["name"], "starts_a_game": shortcut["starts_a_game"]}
                              if shortcut else None),
                 "games": [
@@ -242,12 +246,12 @@ class Service:
         save_settings(self.settings_path, s)
 
     def check_update(self) -> dict:
-        r = updater.check(self.plugin_dir, get=self.deps.http_get)
+        r = updater.check(self.plugin_dir, self.overlay_dir, get=self.deps.http_get)
         r.pop("info", None)
         return r
 
     def install_update(self) -> dict:
-        return updater.install(self.plugin_dir, get=self.deps.http_get)
+        return updater.install(self.plugin_dir, self.overlay_dir, get=self.deps.http_get)
 
     def save_sample(self) -> str:
         """Save a sample of Battle.net's data to ~/bnet-sample.zip. Returns a message."""

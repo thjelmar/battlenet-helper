@@ -3,7 +3,17 @@ import os
 
 import decky  # provided by Decky Loader on the Deck
 
-from bnet.service import Service, make_deps
+import bnet_boot
+
+# Updates install into a folder this plugin can write to (Decky's own folder is root's).
+# If a saved update is newer than the installed copy, run its Python code instead.
+OVERLAY_DIR = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "overlay")
+bnet_boot.activate(OVERLAY_DIR, bnet_boot.read_build(decky.DECKY_PLUGIN_DIR))
+try:
+    from bnet.service import Service, make_deps
+except Exception:  # a broken update: forget it for good and use the installed code
+    bnet_boot.deactivate(OVERLAY_DIR)
+    from bnet.service import Service, make_deps
 
 WATCH_INTERVAL_SECONDS = 5
 
@@ -18,8 +28,9 @@ class Plugin:
             "~/.local/share/Steam/steamapps/compatdata"
         )  # refined once patch status is built (Task 4 follow-up)
         log_path = os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "launch.log")
-        self.service = Service(settings_path, data_dir, make_deps(log_path, decky.DECKY_PLUGIN_DIR),
-                               log_path=log_path, plugin_dir=decky.DECKY_PLUGIN_DIR)
+        self.service = Service(settings_path, data_dir, make_deps(log_path, decky.DECKY_PLUGIN_DIR, OVERLAY_DIR),
+                               log_path=log_path, plugin_dir=decky.DECKY_PLUGIN_DIR,
+                               overlay_dir=OVERLAY_DIR)
         self.watcher = asyncio.create_task(self._watch())
         decky.logger.info("Battle.net Helper started")
 
